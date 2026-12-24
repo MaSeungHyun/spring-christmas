@@ -2,7 +2,8 @@ import { useEffect, useRef } from "react";
 import type { PointerEvent } from "react";
 import { useGachaStore } from "@/grok/stores/useGachaStore";
 import { IS_TOUCH_DEVICE } from "@/lib/device";
-import { pressJump, setMoveInput } from "@/lib/player";
+import { playUsagiJumpSound } from "@/grok/utils/gachaAudio";
+import { player, pressJump, setMoveInput } from "@/lib/player";
 import { cn } from "@/lib/style";
 import { useMusicStore } from "@/stores/useMusicStore";
 
@@ -99,9 +100,15 @@ export default function GachaHud() {
           <button
             type="button"
             aria-label="점프"
-            onPointerDown={pressJump}
+            onPointerDown={() => {
+              if (!player.airborne) playUsagiJumpSound();
+              pressJump();
+            }}
             onClick={(event) => {
-              if (event.detail === 0) pressJump();
+              if (event.detail === 0) {
+                if (!player.airborne) playUsagiJumpSound();
+                pressJump();
+              }
             }}
             className="grok-btn-jump pointer-events-auto flex h-24 w-18 touch-none flex-col items-center justify-center gap-1 rounded-full text-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-brand-primary sm:h-26 sm:w-20"
           >

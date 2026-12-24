@@ -1,3 +1,5 @@
+import yaaaahaaaaaUrl from "@/grok/assets/yaaaahaaaaa.mp3";
+
 /** Web Audio로 합성하는 가챠 효과음 모음. 오디오가 막혀 있어도 오류를 던지지 않는다. */
 let audioCtx: AudioContext | null = null;
 
@@ -115,4 +117,57 @@ export function playRevealFanfareSound(enabled: boolean) {
   });
   playTone(ctx, 1046.5, 0.46, 0.65, 0.055, "triangle");
   playTone(ctx, 1318.51, 0.46, 0.65, 0.05, "triangle");
+}
+
+const JUMP_SOUND_VOLUME = 0.7;
+const JUMP_SOUND_FALLBACK_DURATION_SEC = 3.336;
+const JUMP_SOUND_DEDUPE_MS = 160;
+
+let jumpAudio: HTMLAudioElement | null = null;
+let jumpSoundStartedAt = 0;
+
+function getJumpAudio(): HTMLAudioElement | null {
+  if (typeof window === "undefined") return null;
+  if (!jumpAudio) {
+    jumpAudio = new Audio(yaaaahaaaaaUrl);
+    jumpAudio.preload = "auto";
+    jumpAudio.volume = JUMP_SOUND_VOLUME;
+  }
+  return jumpAudio;
+}
+
+/** 점프를 누르자마자 우사기 yaaaahaaaaa 효과음을 0.7 볼륨으로 재생한다. */
+export function playUsagiJumpSound() {
+  const now = performance.now();
+  if (now - jumpSoundStartedAt < JUMP_SOUND_DEDUPE_MS) return;
+  jumpSoundStartedAt = now;
+
+  const audio = getJumpAudio();
+  if (!audio) return;
+  audio.volume = JUMP_SOUND_VOLUME;
+  audio.currentTime = 0;
+  void audio.play().catch(() => {
+    // 브라우저 자동 재생 정책으로 막힌 경우 무시
+  });
+}
+
+/** 점프 효과음이 착지 구간 직전까지 아직 재생 중인지 판별한다. */
+export function shouldHoldUsagiJump(descentSeconds: number): boolean {
+  if (jumpSoundStartedAt <= 0) return false;
+  const audio = jumpAudio;
+  if (audio && audio.ended) return false;
+  if (audio && !audio.paused && Number.isFinite(audio.duration) && audio.duration > 0) {
+    return audio.duration - audio.currentTime > descentSeconds;
+  }
+  const elapsedSec = (performance.now() - jumpSoundStartedAt) / 1000;
+  return elapsedSec < JUMP_SOUND_FALLBACK_DURATION_SEC - descentSeconds;
+}
+
+/** 현재 로드된 yaaaahaaaaa 효과음의 전체 길이(초)를 반환한다. */
+export function getUsagiJumpSoundDuration(): number {
+  const audio = jumpAudio;
+  if (audio && Number.isFinite(audio.duration) && audio.duration > 0) {
+    return audio.duration;
+  }
+  return JUMP_SOUND_FALLBACK_DURATION_SEC;
 }

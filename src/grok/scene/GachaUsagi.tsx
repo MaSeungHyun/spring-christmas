@@ -8,6 +8,7 @@ import { MAX_FRAME_SECONDS } from "@/constants/scene";
 import riggedUsagiUrl from "@/grok/assets/usagi_rigged.glb?url";
 import { GACHA_COLLIDERS, GACHA_LAYOUT, getGroundHeight } from "@/grok/constants/gachaScene";
 import { useGachaStore } from "@/grok/stores/useGachaStore";
+import { getUsagiJumpSoundDuration, playUsagiJumpSound } from "@/grok/utils/gachaAudio";
 import { isJumpPending, player, resetInput } from "@/lib/player";
 import SantaHat from "@/models/usagi/SantaHat";
 
@@ -22,6 +23,11 @@ const USAGI_FOOT_OFFSET_Y = -USAGI_REST_MIN_Y * USAGI_MODEL_SCALE;
 const MOVE_SPEED = 2.65;
 const TURN_RATE = 10;
 const CROSSFADE_SECONDS = 0.16;
+const JUMP_CROUCH_START_MS = 300;
+const JUMP_WINDUP_END_MS = 1200;
+const JUMP_CLIP_START_TIME = 0.08;
+const JUMP_CLIP_DURATION = 0.85;
+const JUMP_EXTRA_HEIGHT = 1.15;
 
 // 컨셉 영상처럼 우사기의 오른쪽(보는 방향 기준 오른쪽 귀 옆)에 살짝 기울어진 산타 모자
 const HAT_OFFSET_FROM_HEAD = new Vector3(-0.18, 0.46, 0.02);
@@ -46,6 +52,10 @@ export default function GachaUsagi() {
   const headBoneRef = useRef<Bone | null>(null);
   const currentClipRef = useRef<AnimClipName>("Idle");
   const jumpingRef = useRef(false);
+  const jumpTimerRef = useRef<number | null>(null);
+  const windupStartAtRef = useRef<number | null>(null);
+  const launchStartAtRef = useRef<number | null>(null);
+  const jumpAirDurationRef = useRef(2.136);
   const prevPhaseRef = useRef(phase);
   const prevTapAtRef = useRef(usagiTapAt);
 
@@ -117,6 +127,8 @@ export default function GachaUsagi() {
       } else {
         next.setLoop(LoopRepeat, Infinity);
       }
+      next.paused = false;
+      next.timeScale = name === "Jump" ? (JUMP_CLIP_DURATION - JUMP_CLIP_START_TIME) / Math.max(0.5, jumpAirDurationRef.current) : 1;
       next.reset().fadeIn(CROSSFADE_SECONDS).play();
       currentClipRef.current = name;
     },
@@ -141,6 +153,12 @@ export default function GachaUsagi() {
 
     mixer.addEventListener("finished", handleFinished);
     return () => {
+      if (jumpTimerRef.current !== null) {
+        window.clearTimeout(jumpTimerRef.current);
+        jumpTimerRef.current = null;
+      }
+      windupStartAtRef.current = null;
+      launchStartAtRef.current = null;
       mixer.removeEventListener("finished", handleFinished);
       Object.values(actions).forEach((action) => action?.stop());
     };
@@ -153,10 +171,22 @@ export default function GachaUsagi() {
     prevPhaseRef.current = phase;
     prevTapAtRef.current = usagiTapAt;
 
-    if ((enteringReveal || tapped) && !jumpingRef.current) {
-      jumpingRef.current = true;
-      player.airborne = true;
-      playClip("Jump", true);
+    if ((enteringReveal || tapped) && !jumpingRef.current && jumpTimerRef.current === null) {
+      playUsagiJumpSound();
+      windupStartAtRef.current = performance.now();
+      launchStartAtRef.current = null;
+      jumpTimerRef.current = window.setTimeout(() => {
+        jumpTimerRef.current = null;
+        windupStartAtRef.current = null;
+        const remainingSec = Math.max(0.75, getUsagiJumpSoundDuration() - JUMP_WINDUP_END_MS / 1000);
+        jumpAirDurationRef.current = remainingSec;
+        launchStartAtRef.current = performance.now();
+        jumpingRef.current = true;
+        player.airborne = true;
+        playClip("Jump", true);
+        const jumpAction = actions.Jump;
+        if (jumpAction) jumpAction.time = JUMP_CLIP_START_TIME;
+      }, JUMP_WINDUP_END_MS);
     }
   }, [phase, usagiTapAt, playClip]);
 
@@ -165,12 +195,120 @@ export default function GachaUsagi() {
     const root = rootRef.current;
     if (!root) return;
 
-    // 1. 점프 입력 처리 (스페이스바 / 모바일 점프 버튼)
-    if (isJumpPending() && !jumpingRef.current) {
+    // 1. 점프 입력 처리: 0초 소리 시작 → 0.5~1.2초 도움닫기 → 1.2초~음향 종료까지 점프
+    if (isJumpPending() && !jumpingRef.current && jumpTimerRef.current === null) {
       player.jumpPressedAt = -Infinity;
-      jumpingRef.current = true;
-      player.airborne = true;
-      playClip("Jump", true);
+      playUsagiJumpSound();
+      windupStartAtRef.current = performance.now();
+      launchStartAtRef.current = null;
+      jumpTimerRef.current = window.setTimeout(() => {
+        jumpTimerRef.current = null;
+        windupStartAtRef.current = null;
+        const remainingSec = Math.max(0.75, getUsagiJumpSoundDuration() - JUMP_WINDUP_END_MS / 1000);
+        jumpAirDurationRef.current = remainingSec;
+        launchStartAtRef.current = performance.now();
+        jumpingRef.current = true;
+        player.airborne = true;
+        playClip("Jump", true);
+        // 점프 클립 초반 정지 구간(0~0.08초)을 건너뛰어 웅크림 해제와 동시에 바로 위로 치솟게 연결
+        const jumpAction = actions.Jump;
+        if (jumpAction) jumpAction.time = JUMP_CLIP_START_TIME;
+      }, JUMP_WINDUP_END_MS);
+    }
+
+    // 1-1. 0.5~1.2초 도움닫기 웅크림 → 1.2초~음향 종료까지 조금 더 높은 포물선 점프 + 부드러운 착지 쿠션
+    const wrapGroup = modelWrapRef.current;
+    if (wrapGroup) {
+      let targetSy = 1;
+      let targetSxz = 1;
+      let targetPitch = 0;
+      let targetLiftY = 0;
+      let blendRate = 12;
+
+      if (windupStartAtRef.current !== null) {
+        const elapsedMs = performance.now() - windupStartAtRef.current;
+        if (elapsedMs >= JUMP_CROUCH_START_MS) {
+          const crouchSpan = JUMP_WINDUP_END_MS - JUMP_CROUCH_START_MS;
+          const t = Math.min(1, (elapsedMs - JUMP_CROUCH_START_MS) / crouchSpan);
+          // 0.5~1.1초: 부드럽게 웅크리며 기 모으기 / 1.1~1.2초: 도약 직전 반동으로 살짝 풀림
+          const crouchIn = 1 - Math.pow(1 - Math.min(1, t / 0.72), 2.2);
+          const preRelease = t > 0.85 ? (t - 0.85) / 0.15 : 0;
+          const crouch = crouchIn * (1 - preRelease * 0.28);
+          const quiver = t > 0.5 && t <= 0.88 ? Math.sin(t * 36) * 0.012 * ((t - 0.5) / 0.38) : 0;
+          targetSy = 1 - crouch * 0.24 + quiver;
+          targetSxz = 1 + crouch * 0.13 - quiver * 0.5;
+          targetPitch = crouch * 0.17;
+          blendRate = 15;
+        }
+      } else if (launchStartAtRef.current !== null) {
+        const elapsed = (performance.now() - launchStartAtRef.current) / 1000;
+        const airDur = jumpAirDurationRef.current;
+        if (elapsed < airDur) {
+          const p = elapsed / airDur;
+          // 비대칭 점프 곡선: 0~0.72 구간은 부드럽게 상승·체공, 0.72~1.0 구간은 중력 가속으로 빠르게 낙하
+          const apexP = 0.72;
+          let heightNorm: number;
+          if (p <= apexP) {
+            const u = p / apexP;
+            heightNorm = Math.sin(u * Math.PI * 0.5);
+          } else {
+            const u = (p - apexP) / (1 - apexP);
+            heightNorm = Math.max(0, 1 - u * u * u);
+          }
+          targetLiftY = heightNorm * JUMP_EXTRA_HEIGHT;
+
+          // 하강 구간에서 Jump 클립도 빠르게 감아 착지 타이밍을 정확히 일치시킴
+          const jumpAction = actions.Jump;
+          if (jumpAction) {
+            const baseScale = (JUMP_CLIP_DURATION - JUMP_CLIP_START_TIME) / Math.max(0.5, airDur);
+            jumpAction.timeScale = p > apexP ? baseScale * 1.45 : baseScale * 0.88;
+          }
+
+          if (elapsed < 0.34) {
+            const stretch = Math.sin((elapsed / 0.34) * Math.PI);
+            targetSy = 1 + stretch * 0.13;
+            targetSxz = 1 - stretch * 0.065;
+            targetPitch = -stretch * 0.08;
+            blendRate = 16;
+          } else if (p > apexP) {
+            // 빠르게 낙하할 때 약간의 수직 스트레치로 속도감 강조
+            const dropU = (p - apexP) / (1 - apexP);
+            targetSy = 1 + dropU * 0.08;
+            targetSxz = 1 - dropU * 0.04;
+            targetPitch = dropU * 0.06;
+            blendRate = 22;
+          } else {
+            targetPitch = -0.05 * heightNorm;
+            blendRate = 12;
+          }
+        } else if (elapsed < airDur + 0.24) {
+          // 음향 종료 직후 착지 쿠션 스쿼시 후 자연스럽게 원복
+          const landT = (elapsed - airDur) / 0.24;
+          const cushion = Math.sin(landT * Math.PI);
+          targetSy = 1 - cushion * 0.09;
+          targetSxz = 1 + cushion * 0.05;
+          targetPitch = cushion * 0.04;
+          blendRate = 15;
+        } else {
+          launchStartAtRef.current = null;
+        }
+      }
+
+      if (
+        windupStartAtRef.current !== null ||
+        launchStartAtRef.current !== null ||
+        Math.abs(wrapGroup.position.y) > 0.001 ||
+        Math.abs(wrapGroup.scale.y - 1) > 0.001 ||
+        Math.abs(wrapGroup.scale.x - 1) > 0.001 ||
+        Math.abs(wrapGroup.rotation.x) > 0.001
+      ) {
+        const ease = 1 - Math.exp(-blendRate * dt);
+        wrapGroup.position.y += (targetLiftY - wrapGroup.position.y) * ease;
+        wrapGroup.scale.x += (targetSxz - wrapGroup.scale.x) * ease;
+        wrapGroup.scale.y += (targetSy - wrapGroup.scale.y) * ease;
+        wrapGroup.scale.z += (targetSxz - wrapGroup.scale.z) * ease;
+        wrapGroup.rotation.x += (targetPitch - wrapGroup.rotation.x) * ease;
+      }
     }
 
     // 2. 카메라 기준 수평 이동 (조이스틱 / WASD)
