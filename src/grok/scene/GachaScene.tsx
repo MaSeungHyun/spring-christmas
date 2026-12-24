@@ -172,6 +172,7 @@ function DayNightLighting() {
   const keyRef = useRef<DirectionalLight>(null);
   const rimRef = useRef<DirectionalLight>(null);
   const treeLightRef = useRef<PointLight>(null);
+  const treeGlowRef = useRef<PointLight>(null);
   const usagiLightRef = useRef<PointLight>(null);
   const grassMatRef = useRef<MeshStandardMaterial>(null);
   // 전환이 목표 색에 수렴하면 매 프레임 보간을 건너뛴다(timeOfDay가 바뀌면 다시 시작).
@@ -200,10 +201,30 @@ function DayNightLighting() {
   );
 
   useFrame((_, rawDelta) => {
-    if (settledFor.current === timeOfDay) return;
     const dt = Math.min(rawDelta, MAX_FRAME_SECONDS);
-    const alpha = 1 - Math.exp(-3.2 * dt);
     const preset = GACHA_COLORS[timeOfDay];
+
+    // 우사기가 이동해도 얼굴 앞 필라이트가 자연스럽게 따라가고, 트리 가까이에 가면 따뜻한 황금빛이 얼굴에 번지게 한다.
+    if (usagiLightRef.current) {
+      const [treeX, , treeZ] = GACHA_LAYOUT.tree;
+      const distToTree = Math.hypot(player.position.x - treeX, player.position.z - treeZ);
+      // 트리 반경 1.2~4.2m 사이에서 가까워질수록 0 -> 1로 부드럽게 증가
+      const nearTree = Math.max(0, Math.min(1, (4.2 - distToTree) / 2.6));
+      const smoothNear = nearTree * nearTree * (3 - 2 * nearTree);
+      // 트리 방향과 정면 사이로 살짝 당겨 얼굴 쪽에 빛이 번지게 배치
+      const toTreeX = distToTree > 0.01 ? (treeX - player.position.x) / distToTree : 0;
+      const toTreeZ = distToTree > 0.01 ? (treeZ - player.position.z) / distToTree : 0;
+      usagiLightRef.current.position.set(
+        player.position.x + 0.12 * (1 - smoothNear) + toTreeX * 0.55 * smoothNear,
+        player.position.y + 1.2 + 0.12 * smoothNear,
+        player.position.z + 0.95 * (1 - smoothNear * 0.4) + toTreeZ * 0.55 * smoothNear,
+      );
+      const targetIntensity = preset.usagiFillIntensity + smoothNear * (timeOfDay === "night" ? 1.55 : 1.05);
+      usagiLightRef.current.intensity += (targetIntensity - usagiLightRef.current.intensity) * (1 - Math.exp(-5 * dt));
+    }
+
+    if (settledFor.current === timeOfDay) return;
+    const alpha = 1 - Math.exp(-3.2 * dt);
 
     const fog = scene.fog as FogExp2 | null;
     let settled = true;
@@ -240,6 +261,11 @@ function DayNightLighting() {
     if (treeLightRef.current) {
       settled = treeLightRef.current.intensity === preset.treeLightIntensity && settled;
       treeLightRef.current.intensity += (preset.treeLightIntensity - treeLightRef.current.intensity) * alpha;
+    }
+    if (treeGlowRef.current) {
+      const targetGlow = timeOfDay === "night" ? 2.1 : 1.35;
+      settled = Math.abs(treeGlowRef.current.intensity - targetGlow) < 0.005 && settled;
+      treeGlowRef.current.intensity += (targetGlow - treeGlowRef.current.intensity) * alpha;
     }
     if (usagiLightRef.current) {
       usagiLightRef.current.intensity += (preset.usagiFillIntensity - usagiLightRef.current.intensity) * alpha;
@@ -282,23 +308,32 @@ function DayNightLighting() {
       />
       <directionalLight ref={rimRef} position={[-5.4, 4.0, -4.0]} color={initial.rimColor} intensity={initial.rimIntensity} />
 
-      {/* 벚꽃 크리스마스 트리 따뜻한 꿀금빛 로컬 조명 */}
+      {/* 벚꽃 크리스마스 트리 따뜻한 꿀금빛 로컬 조명 (머신까지 닿지 않도록 반경 제한) */}
       <pointLight
         ref={treeLightRef}
-        position={[tx, ty + 3.42, tz + 0.45]}
+        position={[tx, ty + 3.42, tz + 0.25]}
         color="#ffd494"
         intensity={initial.treeLightIntensity}
-        distance={3.8}
+        distance={3.1}
         decay={2}
       />
+      {/* 트리 하단·중단에서 근처 우사기 얼굴 높이로만 번지는 따뜻한 전구빛 (머신과 비간섭) */}
+      <pointLight
+        ref={treeGlowRef}
+        position={[tx + 0.1, ty + 1.35, tz + 0.4]}
+        color="#ffcf88"
+        intensity={1.35}
+        distance={2.6}
+        decay={1.8}
+      />
 
-      {/* 밤하늘 배경 속 우사기 얼굴과 크림빛 몸체를 부드럽게 살려 주는 필라이트 */}
+      {/* 우사기 얼굴과 몸체만 부드럽게 살려 주는 근거리 필라이트 (트리·머신에 번지지 않게 좁은 반경) */}
       <pointLight
         ref={usagiLightRef}
         position={[ux + 0.15, uy + 1.35, uz + 1.45]}
         color="#ffe6c8"
         intensity={initial.usagiFillIntensity}
-        distance={3.6}
+        distance={2.1}
         decay={2}
       />
 
