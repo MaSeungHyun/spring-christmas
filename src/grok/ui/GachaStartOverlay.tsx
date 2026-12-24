@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { Pointer } from "lucide-react";
 import { useGachaStore } from "@/grok/stores/useGachaStore";
 import { unlockGachaAudio } from "@/grok/utils/gachaAudio";
 import { useMusicStore } from "@/stores/useMusicStore";
@@ -78,7 +79,7 @@ export default function GachaStartOverlay() {
           갓챠를 돌려 선물을 뽑아보세요.
         </p>
         <div className="flex flex-col items-center gap-2 text-text-secondary">
-          <TouchFingerIcon />
+          <Pointer className="grok-start-pulse size-8" aria-hidden="true" />
           <span className="grok-start-pulse text-sm">터치하고 시작하기</span>
         </div>
       </div>
@@ -86,23 +87,3 @@ export default function GachaStartOverlay() {
   );
 }
 
-function TouchFingerIcon() {
-  return (
-    <svg
-      className="size-10 text-text-secondary"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.5"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M12 2v6" />
-      <path d="M12 8c-2 0-3 1-3 3v5c0 2.5 1.5 4 4 4h2c2 0 3.5-1 4-3l1-4c.3-1.2-.5-2-1.5-2h-2" />
-      <circle cx="12" cy="2" r="1" fill="currentColor" />
-      <path d="M6 14c-1-1-1.5-2.5-1.5-4" className="opacity-60" />
-      <path d="M4 16c-1.5-1.5-2-3.5-2-6" className="opacity-40" />
-    </svg>
-  );
-}
