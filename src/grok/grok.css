@@ -243,3 +243,60 @@
   border-color: var(--color-brand-primary);
   box-shadow: 0 0 0 2px rgba(255, 200, 87, 0.28);
 }
+
+/* 인트로 종료 후 "시작하기" 오버레이 */
+.grok-start-overlay {
+  background: radial-gradient(
+    ellipse at 50% 44%,
+    rgba(66, 38, 78, 0.92) 0%,
+    rgba(36, 20, 48, 0.96) 54%,
+    rgba(20, 12, 30, 0.98) 100%
+  );
+  opacity: 0;
+  transition: opacity cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.grok-start-overlay-visible {
+  opacity: 1;
+}
+
+.grok-start-overlay-exit {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.grok-start-card {
+  border: 1px solid rgba(255, 240, 245, 0.22);
+  background: linear-gradient(180deg, rgba(64, 46, 86, 0.55), rgba(34, 24, 54, 0.65));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    0 12px 32px rgba(8, 8, 22, 0.45);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+.grok-start-music-icon {
+  animation: grok-start-bounce 2s ease-in-out infinite;
+}
+
+.grok-start-hint {
+  animation: grok-start-pulse 2.4s ease-in-out infinite;
+}
+
+@keyframes grok-start-bounce {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+@keyframes grok-start-pulse {
+  0%, 100% {
+    opacity: 0.72;
+  }
+  50% {
+    opacity: 1;
+  }
+}

@@ -10,16 +10,16 @@ const VOLUME = 0.5;
 const UNLOCK_EVENTS = ["pointerdown", "pointerup", "touchstart", "touchend", "click", "keydown"] as const;
 
 /**
- * 배경 음악을 되풀이해 튼다. 브라우저가 자동 재생을 허용하면 즉시 시작하고,
- * 막으면 첫 상호작용에 바로 켠다. iOS Safari에서 탭 전환 후 돌아왔을 때
- * visibilitychange만으로 재생이 안 될 수 있으므로 사용자 제스처 이벤트 리스너를
- * cleanup까지 유지하여 언제든 복구할 수 있도록 한다.
+ * 배경 음악을 되풀이해 튼다. 사용자가 시작 화면을 누른 뒤에만 재생을 시도한다.
+ * iOS Safari에서 탭 전환 후 돌아왔을 때 visibilitychange만으로 재생이 안 될 수 있으므로
+ * 사용자 제스처 이벤트 리스너를 cleanup까지 유지하여 언제든 복구할 수 있도록 한다.
  */
 export function useBackgroundMusic() {
   const musicOn = useMusicStore((state) => state.musicOn);
+  const gameStarted = useMusicStore((state) => state.gameStarted);
 
   useEffect(() => {
-    if (!musicOn) return;
+    if (!musicOn || !gameStarted) return;
     const audio = new Audio();
     audio.preload = "auto";
     audio.loop = true;
@@ -86,5 +86,5 @@ export function useBackgroundMusic() {
       audio.removeAttribute("src");
       audio.load();
     };
-  }, [musicOn]);
+  }, [musicOn, gameStarted]);
 }
