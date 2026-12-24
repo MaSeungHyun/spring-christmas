@@ -146,16 +146,25 @@ function GlassJoystick({ disabled }: { disabled: boolean }) {
     if (knobRef.current) knobRef.current.style.transform = `translate(${x}px, ${y}px)`;
   }, []);
 
+  const steerAt = useCallback(
+    (clientX: number, clientY: number) => {
+      const pad = padRef.current;
+      if (!pad) return;
+      const box = pad.getBoundingClientRect();
+      const travel = box.width * 0.31;
+      const x = (clientX - box.left - box.width / 2) / travel;
+      const y = (clientY - box.top - box.height / 2) / travel;
+      const length = Math.hypot(x, y);
+      const scale = length > 1 ? 1 / length : 1;
+      moveKnob(x * scale * travel, y * scale * travel);
+      if (length < JOYSTICK_DEAD_ZONE) setMoveInput(0, 0);
+      else setMoveInput(x * scale, -y * scale);
+    },
+    [moveKnob],
+  );
+
   const releaseJoystick = useCallback(() => {
-    const activeId = pointerRef.current;
     pointerRef.current = null;
-    if (activeId !== null && padRef.current?.hasPointerCapture(activeId)) {
-      try {
-        padRef.current.releasePointerCapture(activeId);
-      } catch {
-        // 이미 해제된 포인터는 무시한다.
-      }
-    }
     moveKnob(0, 0);
     resetInput();
   }, [moveKnob]);
@@ -164,47 +173,43 @@ function GlassJoystick({ disabled }: { disabled: boolean }) {
     if (disabled) releaseJoystick();
   }, [disabled, releaseJoystick]);
 
+  // 조이스틱 영역 밖으로 손가락이 벗어나도 window capture 단계에서 끝까지 추적하고,
+  // 화면 어디서 손을 떼든 즉시 중앙으로 복귀시키며 OrbitControls에 이벤트가 새지 않게 차단한다.
   useEffect(() => {
+    const onPointerMove = (event: globalThis.PointerEvent) => {
+      if (pointerRef.current === null || event.pointerId !== pointerRef.current) return;
+      event.stopPropagation();
+      steerAt(event.clientX, event.clientY);
+    };
+    const onPointerEnd = (event: globalThis.PointerEvent) => {
+      if (pointerRef.current === null || event.pointerId !== pointerRef.current) return;
+      event.stopPropagation();
+      releaseJoystick();
+    };
     const onBlur = () => releaseJoystick();
     const onVisibility = () => {
       if (document.hidden) releaseJoystick();
     };
+    window.addEventListener("pointermove", onPointerMove, { capture: true, passive: true });
+    window.addEventListener("pointerup", onPointerEnd, { capture: true });
+    window.addEventListener("pointercancel", onPointerEnd, { capture: true });
     window.addEventListener("blur", onBlur);
     document.addEventListener("visibilitychange", onVisibility);
     return () => {
+      window.removeEventListener("pointermove", onPointerMove, { capture: true });
+      window.removeEventListener("pointerup", onPointerEnd, { capture: true });
+      window.removeEventListener("pointercancel", onPointerEnd, { capture: true });
       window.removeEventListener("blur", onBlur);
       document.removeEventListener("visibilitychange", onVisibility);
       releaseJoystick();
     };
-  }, [releaseJoystick]);
+  }, [releaseJoystick, steerAt]);
 
-  const steer = (event: PointerEvent<HTMLDivElement>) => {
-    const box = event.currentTarget.getBoundingClientRect();
-    const travel = box.width * 0.31;
-    const x = (event.clientX - box.left - box.width / 2) / travel;
-    const y = (event.clientY - box.top - box.height / 2) / travel;
-    const length = Math.hypot(x, y);
-    const scale = length > 1 ? 1 / length : 1;
-    moveKnob(x * scale * travel, y * scale * travel);
-    if (length < JOYSTICK_DEAD_ZONE) setMoveInput(0, 0);
-    else setMoveInput(x * scale, -y * scale);
-  };
   const handlePointerDown = (event: PointerEvent<HTMLDivElement>) => {
     event.stopPropagation();
     if (disabled || pointerRef.current !== null) return;
     pointerRef.current = event.pointerId;
-    event.currentTarget.setPointerCapture(event.pointerId);
-    steer(event);
-  };
-  const handlePointerMove = (event: PointerEvent<HTMLDivElement>) => {
-    event.stopPropagation();
-    if (disabled) return;
-    if (event.pointerId === pointerRef.current) steer(event);
-  };
-  const handlePointerEnd = (event: PointerEvent<HTMLDivElement>) => {
-    event.stopPropagation();
-    if (event.pointerId !== pointerRef.current) return;
-    releaseJoystick();
+    steerAt(event.clientX, event.clientY);
   };
 
   return (
@@ -214,10 +219,6 @@ function GlassJoystick({ disabled }: { disabled: boolean }) {
       aria-label="끌어서 캐릭터 움직이기"
       className="grok-joystick pointer-events-auto flex size-32 touch-none items-center justify-center rounded-full sm:size-36"
       onPointerDown={handlePointerDown}
-      onPointerMove={handlePointerMove}
-      onPointerUp={handlePointerEnd}
-      onPointerCancel={handlePointerEnd}
-      onLostPointerCapture={handlePointerEnd}
     >
       <span className="grok-joystick-ring" aria-hidden="true" />
       <span className="pointer-events-none absolute top-2 text-xs text-text-primary/55" aria-hidden="true">
