@@ -2,6 +2,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import Button from "@/components/Button";
 import { CAPSULE_PALETTE_MAP, GACHA_REFILL_CODES } from "@/grok/constants/gachaGifts";
 import { useGachaStore } from "@/grok/stores/useGachaStore";
+import UsagiHuntStamp from "@/grok/ui/UsagiHuntStamp";
 import { cn } from "@/lib/style";
 
 /** 가챠 캡슐이 열린 뒤 당첨된 선물을 보여 주는 모달. */
@@ -41,6 +42,7 @@ export default function GiftRevealModal() {
               <span className={cn("size-3 rounded-full border border-ink/20", palette?.swatchClass)} aria-hidden="true" />
               {activeGift?.badge}
             </span>
+            <UsagiHuntStamp gift={activeGift} />
             <Dialog.Title className="text-2xl font-semibold break-keep">{activeGift?.title}</Dialog.Title>
           </div>
 

@@ -232,7 +232,9 @@ export default function GachaUsagi() {
         object.castShadow = true;
         object.receiveShadow = false;
         if (object.material instanceof MeshStandardMaterial) {
-          object.material.roughness = Math.min(object.material.roughness, 0.88);
+          object.material.roughness = 0.96;
+          object.material.metalness = 0;
+          object.material.envMapIntensity = 0.28;
         }
       }
       if (!foundHead && object instanceof Bone && /head/i.test(object.name)) {

@@ -2,6 +2,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import Button from "@/components/Button";
 import { CAPSULE_PALETTE_MAP, GACHA_REFILL_CODES } from "@/grok/constants/gachaGifts";
 import { useGachaStore } from "@/grok/stores/useGachaStore";
+import UsagiHuntStamp from "@/grok/ui/UsagiHuntStamp";
 import { cn } from "@/lib/style";
 
 function formatDrawnAt(iso: string): string {
@@ -64,6 +65,7 @@ export default function GachaCollectionModal() {
                 <span className={cn("size-3 rounded-full border border-ink/20", palette?.swatchClass)} aria-hidden="true" />
                 {latest.gift.badge}
               </span>
+              <UsagiHuntStamp gift={latest.gift} />
               <p className="text-2xl font-semibold break-keep">{latest.gift.title}</p>
               {latest.drawnAt && <p className="text-xs text-ink/60">{formatDrawnAt(latest.drawnAt)} 획득</p>}
             </div>

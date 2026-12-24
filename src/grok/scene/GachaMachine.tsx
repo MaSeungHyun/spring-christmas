@@ -418,9 +418,9 @@ export default function GachaMachine() {
 
     // 머신 주변 잔디·우사기만 은은하게 비추는 초근거리 포인트 라이트 (distance 2.3 이하로 트리 영향 ZERO)
     if (frontLightRef.current) {
-      const base = isNight ? 0.56 : 0.24;
-      const peak = isNight ? 1.48 : 0.68;
-      const target = base + (peak - base) * prox + (isTurning ? 0.25 : 0);
+      const base = isNight ? 0.5 : 0.22;
+      const peak = isNight ? 1.15 : 0.56;
+      const target = base + (peak - base) * prox + (isTurning ? 0.2 : 0);
       frontLightRef.current.intensity += (target - frontLightRef.current.intensity) * (1 - Math.exp(-6 * dt));
     }
     if (domeLightRef.current) {
