@@ -31,6 +31,7 @@ import { createGrassTextures, createGrassTuftGeometry } from "@/grok/scene/gacha
 import SakuraChristmasTree from "@/grok/scene/SakuraChristmasTree";
 import SakuraPetals from "@/grok/scene/SakuraPetals";
 import { useGachaStore } from "@/grok/stores/useGachaStore";
+import { usagiGrabState } from "@/grok/utils/usagiGrab";
 import { AdaptiveResolution } from "@/viewport/AdaptiveQuality";
 import ModelErrorBoundary from "@/viewport/ModelErrorBoundary";
 
@@ -315,6 +316,21 @@ function DecorativeGifts() {
 function GachaControls() {
   const controlsRef = useRef<OrbitControlsImpl>(null);
   const phase = useGachaStore((state) => state.phase);
+
+  useEffect(() => {
+    usagiGrabState.controls = controlsRef.current;
+    return () => {
+      usagiGrabState.controls = null;
+    };
+  }, []);
+
+  // 우사기를 누르거나 잡고 있는 동안에는 카메라 회전을 잠근다.
+  useFrame(() => {
+    const controls = controlsRef.current;
+    if (!controls) return;
+    const enabled = phase !== "OPENING" && !usagiGrabState.orbitLocked;
+    if (controls.enabled !== enabled) controls.enabled = enabled;
+  });
 
   return (
     <OrbitControls

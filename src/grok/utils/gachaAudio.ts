@@ -1,3 +1,4 @@
+import haaaUrl from "@/grok/assets/haaa.mp3";
 import yaaaahaaaaaUrl from "@/grok/assets/yaaaahaaaaa.mp3";
 
 /** Web Audio로 합성하는 가챠 효과음 모음. 오디오가 막혀 있어도 오류를 던지지 않는다. */
@@ -170,4 +171,40 @@ export function getUsagiJumpSoundDuration(): number {
     return audio.duration;
   }
   return JUMP_SOUND_FALLBACK_DURATION_SEC;
+}
+
+/** 우사기를 높이 떨어뜨려 잔디에 쿵 넘어졌을 때의 폭신한 쿵 + 말랑 보이잉 소리. */
+export function playUsagiThudSound(enabled: boolean, strength = 1) {
+  if (!enabled) return;
+  const ctx = getAudioContext();
+  if (!ctx) return;
+  unlockGachaAudio();
+  const s = Math.min(1.4, Math.max(0.5, strength));
+  playTone(ctx, 150, 0, 0.16, 0.16 * s, "sine", 62);
+  playTone(ctx, 330, 0.02, 0.2, 0.07 * s, "triangle", 210);
+  playTone(ctx, 520, 0.07, 0.26, 0.045 * s, "sine", 760);
+}
+
+const GRAB_SOUND_VOLUME = 0.7;
+let grabAudio: HTMLAudioElement | null = null;
+
+function getGrabAudio(): HTMLAudioElement | null {
+  if (typeof window === "undefined") return null;
+  if (!grabAudio) {
+    grabAudio = new Audio(haaaUrl);
+    grabAudio.preload = "auto";
+    grabAudio.volume = GRAB_SOUND_VOLUME;
+  }
+  return grabAudio;
+}
+
+/** 우사기를 잡아 들어올릴 때 haaa 효과음을 0.7 볼륨으로 재생한다. */
+export function playUsagiGrabSound() {
+  const audio = getGrabAudio();
+  if (!audio) return;
+  audio.volume = GRAB_SOUND_VOLUME;
+  audio.currentTime = 0;
+  void audio.play().catch(() => {
+    // 브라우저 자동 재생 정책으로 막힌 경우 무시
+  });
 }
