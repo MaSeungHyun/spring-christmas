@@ -1,0 +1,217 @@
+import { create } from "zustand";
+import {
+  GACHA_STORAGE_KEY,
+  GACHA_TIMING,
+  SEED_GIFTS,
+  type GachaCapsuleColorId,
+  type GachaCollectionEntry,
+  type GachaGift,
+  type GachaPhase,
+  type GachaTimeOfDay,
+} from "@/grok/constants/gachaGifts";
+import {
+  playCapsuleDropSound,
+  playDialTurnSequence,
+  playGiftInsertSound,
+  playOpeningSuspenseSound,
+  playRevealFanfareSound,
+  unlockGachaAudio,
+} from "@/grok/utils/gachaAudio";
+
+export type GachaManagerTab = "add" | "collection" | null;
+
+interface PersistedGachaData {
+  customGifts: GachaGift[];
+  collection: GachaCollectionEntry[];
+}
+
+interface NewGiftInput {
+  title: string;
+  message: string;
+  colorId: GachaCapsuleColorId;
+}
+
+interface GachaState {
+  phase: GachaPhase;
+  timeOfDay: GachaTimeOfDay;
+  sfxOn: boolean;
+  activeGift: GachaGift | null;
+  customGifts: GachaGift[];
+  collection: GachaCollectionEntry[];
+  managerTab: GachaManagerTab;
+  lastInsertAt: number;
+  usagiTapAt: number;
+  nearMachine: boolean;
+  startTurn: () => void;
+  startOpen: () => void;
+  resetToIdle: () => void;
+  turnAgain: () => void;
+  addCustomGift: (input: NewGiftInput) => void;
+  removeCustomGift: (id: string) => void;
+  clearCollection: () => void;
+  toggleTimeOfDay: () => void;
+  toggleSfx: () => void;
+  openManager: (tab: Exclude<GachaManagerTab, null>) => void;
+  closeManager: () => void;
+  tapUsagi: () => void;
+  setNearMachine: (near: boolean) => void;
+  clearPendingTimers: () => void;
+}
+
+let phaseTimer: number | null = null;
+
+function clearPhaseTimer() {
+  if (phaseTimer !== null) {
+    window.clearTimeout(phaseTimer);
+    phaseTimer = null;
+  }
+}
+
+function loadPersistedData(): PersistedGachaData {
+  if (typeof window === "undefined") {
+    return { customGifts: [], collection: [] };
+  }
+  try {
+    const raw = window.localStorage.getItem(GACHA_STORAGE_KEY);
+    if (!raw) return { customGifts: [], collection: [] };
+    const parsed = JSON.parse(raw) as Partial<PersistedGachaData>;
+    return {
+      customGifts: Array.isArray(parsed.customGifts) ? parsed.customGifts : [],
+      collection: Array.isArray(parsed.collection) ? parsed.collection : [],
+    };
+  } catch {
+    return { customGifts: [], collection: [] };
+  }
+}
+
+function savePersistedData(customGifts: GachaGift[], collection: GachaCollectionEntry[]) {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(GACHA_STORAGE_KEY, JSON.stringify({ customGifts, collection }));
+  } catch {
+    // 저장 공간 제한 환경에서도 가챠 동작은 유지한다.
+  }
+}
+
+function pickGift(customGifts: GachaGift[], collection: GachaCollectionEntry[]): GachaGift {
+  const pool: GachaGift[] = [...customGifts, ...SEED_GIFTS];
+  const drawnIds = new Set(collection.map((entry) => entry.gift.id));
+  const freshPool = pool.filter((gift) => !drawnIds.has(gift.id));
+  const targetPool = freshPool.length > 0 && Math.random() < 0.72 ? freshPool : pool;
+  return targetPool[Math.floor(Math.random() * targetPool.length)];
+}
+
+function createId(prefix: string): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return `${prefix}-${crypto.randomUUID()}`;
+  }
+  return `${prefix}-${Date.now()}-${Math.floor(Math.random() * 10000)}`;
+}
+
+const initialData = loadPersistedData();
+
+export const useGachaStore = create<GachaState>((set, get) => ({
+  phase: "IDLE",
+  timeOfDay: "night",
+  sfxOn: true,
+  activeGift: null,
+  customGifts: initialData.customGifts,
+  collection: initialData.collection,
+  managerTab: null,
+  lastInsertAt: 0,
+  usagiTapAt: 0,
+  nearMachine: false,
+
+  startTurn: () => {
+    const state = get();
+    if (state.phase !== "IDLE") return;
+    unlockGachaAudio();
+    clearPhaseTimer();
+    const chosen = pickGift(state.customGifts, state.collection);
+    playDialTurnSequence(state.sfxOn);
+    set({ phase: "TURNING", activeGift: chosen, managerTab: null });
+
+    phaseTimer = window.setTimeout(() => {
+      const current = get();
+      if (current.phase !== "TURNING") return;
+      playCapsuleDropSound(current.sfxOn);
+      set({ phase: "DROPPING" });
+      phaseTimer = null;
+    }, GACHA_TIMING.turningMs);
+  },
+
+  startOpen: () => {
+    const state = get();
+    if (state.phase !== "DROPPING" || !state.activeGift) return;
+    unlockGachaAudio();
+    clearPhaseTimer();
+    playOpeningSuspenseSound(state.sfxOn);
+    set({ phase: "OPENING" });
+
+    phaseTimer = window.setTimeout(() => {
+      const current = get();
+      if (current.phase !== "OPENING" || !current.activeGift) return;
+      const entry: GachaCollectionEntry = {
+        entryId: createId("entry"),
+        gift: current.activeGift,
+        drawnAt: new Date().toISOString(),
+      };
+      const nextCollection = [entry, ...current.collection];
+      savePersistedData(current.customGifts, nextCollection);
+      playRevealFanfareSound(current.sfxOn);
+      set({ phase: "REVEAL", collection: nextCollection });
+      phaseTimer = null;
+    }, GACHA_TIMING.openingMs);
+  },
+
+  resetToIdle: () => {
+    clearPhaseTimer();
+    set({ phase: "IDLE", activeGift: null });
+  },
+
+  turnAgain: () => {
+    clearPhaseTimer();
+    set({ phase: "IDLE", activeGift: null });
+    get().startTurn();
+  },
+
+  addCustomGift: ({ title, message, colorId }) => {
+    const trimmedTitle = title.trim();
+    const trimmedMessage = message.trim();
+    if (!trimmedTitle || !trimmedMessage) return;
+    const state = get();
+    const nextGift: GachaGift = {
+      id: createId("custom"),
+      title: trimmedTitle,
+      message: trimmedMessage,
+      badge: "내가 넣은 선물",
+      colorId,
+      isCustom: true,
+    };
+    const nextCustom = [nextGift, ...state.customGifts];
+    savePersistedData(nextCustom, state.collection);
+    playGiftInsertSound(state.sfxOn);
+    set({ customGifts: nextCustom, lastInsertAt: performance.now() });
+  },
+
+  removeCustomGift: (id) => {
+    const state = get();
+    const nextCustom = state.customGifts.filter((gift) => gift.id !== id);
+    savePersistedData(nextCustom, state.collection);
+    set({ customGifts: nextCustom });
+  },
+
+  clearCollection: () => {
+    const state = get();
+    savePersistedData(state.customGifts, []);
+    set({ collection: [] });
+  },
+
+  toggleTimeOfDay: () => set((state) => ({ timeOfDay: state.timeOfDay === "day" ? "night" : "day" })),
+  toggleSfx: () => set((state) => ({ sfxOn: !state.sfxOn })),
+  openManager: (tab) => set({ managerTab: tab }),
+  closeManager: () => set({ managerTab: null }),
+  tapUsagi: () => set({ usagiTapAt: performance.now() }),
+  setNearMachine: (near) => set((state) => (state.nearMachine === near ? state : { nearMachine: near })),
+  clearPendingTimers: () => clearPhaseTimer(),
+}));

@@ -1,0 +1,376 @@
+import { lazy, Suspense, useEffect, useMemo, useRef } from "react";
+import { Environment, Lightformer, OrbitControls } from "@react-three/drei";
+import { Canvas, useFrame, useThree } from "@react-three/fiber";
+import {
+  ACESFilmicToneMapping,
+  BufferGeometry,
+  Color,
+  DoubleSide,
+  Float32BufferAttribute,
+  Matrix4,
+  Quaternion,
+  Vector3,
+} from "three";
+import type { DirectionalLight, FogExp2, HemisphereLight, InstancedMesh, MeshStandardMaterial, PointLight } from "three";
+import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
+import { BLOOM_ENABLED, ENVIRONMENT_RESOLUTION, MAX_DPR, MIN_DPR, SHADOW_MAP_SIZE } from "@/constants/quality";
+import { MAX_FRAME_SECONDS } from "@/constants/scene";
+import {
+  GACHA_CAMERA,
+  GACHA_COLORS,
+  GACHA_EXPOSURE,
+  GACHA_LAYOUT,
+  GACHA_PARTICLE_COUNTS,
+  getGroundHeight,
+} from "@/grok/constants/gachaScene";
+import GachaCapsule from "@/grok/scene/GachaCapsule";
+import GachaMachine from "@/grok/scene/GachaMachine";
+import GachaSky from "@/grok/scene/GachaSky";
+import GachaUsagi from "@/grok/scene/GachaUsagi";
+import { createGrassTextures, createGrassTuftGeometry } from "@/grok/scene/gachaTextures";
+import SakuraChristmasTree from "@/grok/scene/SakuraChristmasTree";
+import SakuraPetals from "@/grok/scene/SakuraPetals";
+import { useGachaStore } from "@/grok/stores/useGachaStore";
+import { AdaptiveResolution } from "@/viewport/AdaptiveQuality";
+import ModelErrorBoundary from "@/viewport/ModelErrorBoundary";
+
+const GachaBloom = lazy(() => import("@/grok/scene/GachaBloom"));
+
+const DECOR_GIFTS = [
+  { x: -1.42, z: -1.02, size: [0.34, 0.28, 0.34] as const, rot: 0.32, color: "#df92a8", ribbon: "#d4a24c" },
+  { x: -2.92, z: -1.08, size: [0.32, 0.26, 0.32] as const, rot: -0.22, color: "#c85268", ribbon: "#d4a24c" },
+  { x: -2.48, z: -0.78, size: [0.24, 0.2, 0.24] as const, rot: 0.18, color: "#8cc3ae", ribbon: "#efe4df" },
+] as const;
+
+function seeded(n: number): number {
+  const v = Math.sin(n * 127.1 + 311.7) * 43758.5453123;
+  return v - Math.floor(v);
+}
+
+/** getGroundHeight(x, z)와 촘촘히 맞춘 넓은 언덕 지오메트리(UV 포함, 끝선이 밤안개 너머까지 뻗어 끊기지 않는다). */
+function createMeadowGeometry(): BufferGeometry {
+  const rings = 34;
+  const segs = 72;
+  const radius = GACHA_LAYOUT.meadowRadius;
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+
+  for (let rIdx = 0; rIdx <= rings; rIdx += 1) {
+    const t = rIdx / rings;
+    const r = Math.pow(t, 1.38) * radius;
+    for (let sIdx = 0; sIdx <= segs; sIdx += 1) {
+      const a = (sIdx / segs) * Math.PI * 2;
+      const x = Math.cos(a) * r;
+      const z = Math.sin(a) * r;
+      positions.push(x, getGroundHeight(x, z), z);
+      uvs.push(x * 0.24 + 0.5, z * 0.24 + 0.5);
+    }
+  }
+
+  const rowStride = segs + 1;
+  for (let rIdx = 0; rIdx < rings; rIdx += 1) {
+    for (let sIdx = 0; sIdx < segs; sIdx += 1) {
+      const a = rIdx * rowStride + sIdx;
+      const b = a + rowStride;
+      indices.push(a, a + 1, b, a + 1, b + 1, b);
+    }
+  }
+
+  const geo = new BufferGeometry();
+  geo.setAttribute("position", new Float32BufferAttribute(positions, 3));
+  geo.setAttribute("uv", new Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/** 전경 잔디와 트리·머신 주변에 입체 풀포기를 단일 InstancedMesh로 풍성하게 심는다. */
+function GrassField() {
+  const tuftRef = useRef<InstancedMesh>(null);
+  const tuftGeo = useMemo(() => createGrassTuftGeometry(), []);
+
+  useEffect(() => () => tuftGeo.dispose(), [tuftGeo]);
+
+  const tufts = useMemo(() => {
+    const out: Array<{ x: number; y: number; z: number; rotY: number; sx: number; sy: number; color: string }> = [];
+    const palette = ["#476335", "#5a7640", "#3a522d", "#6e874e", "#4d6738"];
+    const targetCount = GACHA_PARTICLE_COUNTS.grassTufts;
+    let attempt = 0;
+
+    while (out.length < targetCount && attempt < targetCount * 6) {
+      attempt += 1;
+      const s = 700 + attempt * 5;
+      const a = seeded(s) * Math.PI * 2;
+      const dist = 0.55 + Math.pow(seeded(s + 1), 0.72) * 7.8;
+      const x = Math.cos(a) * dist;
+      const z = Math.sin(a) * dist - 0.15;
+
+      // 가챠 머신과 메인 트리 줄기, 우사기 초기 자리 바로 밑은 비워 둔다.
+      if (Math.hypot(x - GACHA_LAYOUT.machine[0], z - GACHA_LAYOUT.machine[2]) < 0.92) continue;
+      if (Math.hypot(x - GACHA_LAYOUT.tree[0], z - GACHA_LAYOUT.tree[2]) < 0.42) continue;
+      if (Math.hypot(x - GACHA_LAYOUT.usagi[0], z - GACHA_LAYOUT.usagi[2]) < 0.55) continue;
+
+      const scaleBase = 0.78 + seeded(s + 2) * 0.76;
+      out.push({
+        x,
+        y: getGroundHeight(x, z) - 0.015,
+        z,
+        rotY: seeded(s + 3) * Math.PI * 2,
+        sx: scaleBase * (0.85 + seeded(s + 4) * 0.45),
+        sy: scaleBase * (0.7 + seeded(s + 5) * 0.65),
+        color: palette[out.length % palette.length],
+      });
+    }
+    return out;
+  }, []);
+
+  useEffect(() => {
+    const mesh = tuftRef.current;
+    if (!mesh) return;
+    const mat = new Matrix4();
+    const pos = new Vector3();
+    const quat = new Quaternion();
+    const yAxis = new Vector3(0, 1, 0);
+    const scale = new Vector3();
+    const color = new Color();
+
+    tufts.forEach((t, idx) => {
+      pos.set(t.x, t.y, t.z);
+      quat.setFromAxisAngle(yAxis, t.rotY);
+      scale.set(t.sx, t.sy, t.sx);
+      mat.compose(pos, quat, scale);
+      mesh.setMatrixAt(idx, mat);
+      mesh.setColorAt(idx, color.set(t.color));
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+  }, [tufts]);
+
+  return (
+    <instancedMesh ref={tuftRef} args={[tuftGeo, undefined, tufts.length]} receiveShadow>
+      <meshStandardMaterial roughness={0.88} metalness={0.02} side={DoubleSide} />
+    </instancedMesh>
+  );
+}
+
+/** 달빛 밤 / 봄빛 황혼 조명과 이음새 없는 텍스처 잔디 언덕, 트리 꿀금빛·우사기 필라이트를 제어한다. */
+function DayNightLighting() {
+  const timeOfDay = useGachaStore((state) => state.timeOfDay);
+  const scene = useThree((state) => state.scene);
+  const hemiRef = useRef<HemisphereLight>(null);
+  const keyRef = useRef<DirectionalLight>(null);
+  const rimRef = useRef<DirectionalLight>(null);
+  const treeLightRef = useRef<PointLight>(null);
+  const usagiLightRef = useRef<PointLight>(null);
+  const grassMatRef = useRef<MeshStandardMaterial>(null);
+
+  const meadowGeo = useMemo(() => createMeadowGeometry(), []);
+  const grassTextures = useMemo(() => createGrassTextures(1, 1), []);
+  useEffect(
+    () => () => {
+      meadowGeo.dispose();
+      grassTextures.dispose();
+    },
+    [meadowGeo, grassTextures],
+  );
+
+  const targetColors = useMemo(
+    () => ({
+      fog: new Color(GACHA_COLORS[timeOfDay].fog),
+      hemiSky: new Color(GACHA_COLORS[timeOfDay].hemiSky),
+      hemiGround: new Color(GACHA_COLORS[timeOfDay].hemiGround),
+      key: new Color(GACHA_COLORS[timeOfDay].keyColor),
+      rim: new Color(GACHA_COLORS[timeOfDay].rimColor),
+      grassTint: new Color(GACHA_COLORS[timeOfDay].grassTint),
+    }),
+    [timeOfDay],
+  );
+
+  useFrame((_, rawDelta) => {
+    const dt = Math.min(rawDelta, MAX_FRAME_SECONDS);
+    const alpha = 1 - Math.exp(-3.2 * dt);
+    const preset = GACHA_COLORS[timeOfDay];
+
+    const fog = scene.fog as FogExp2 | null;
+    if (fog) {
+      fog.color.lerp(targetColors.fog, alpha);
+      fog.density += (preset.fogDensity - fog.density) * alpha;
+    }
+    if (hemiRef.current) {
+      hemiRef.current.color.lerp(targetColors.hemiSky, alpha);
+      hemiRef.current.groundColor.lerp(targetColors.hemiGround, alpha);
+      hemiRef.current.intensity += (preset.hemiIntensity - hemiRef.current.intensity) * alpha;
+    }
+    if (keyRef.current) {
+      keyRef.current.color.lerp(targetColors.key, alpha);
+      keyRef.current.intensity += (preset.keyIntensity - keyRef.current.intensity) * alpha;
+    }
+    if (rimRef.current) {
+      rimRef.current.color.lerp(targetColors.rim, alpha);
+      rimRef.current.intensity += (preset.rimIntensity - rimRef.current.intensity) * alpha;
+    }
+    if (treeLightRef.current) {
+      treeLightRef.current.intensity += (preset.treeLightIntensity - treeLightRef.current.intensity) * alpha;
+    }
+    if (usagiLightRef.current) {
+      usagiLightRef.current.intensity += (preset.usagiFillIntensity - usagiLightRef.current.intensity) * alpha;
+    }
+    if (grassMatRef.current) {
+      grassMatRef.current.color.lerp(targetColors.grassTint, alpha);
+    }
+  });
+
+  const initial = GACHA_COLORS[timeOfDay];
+  const [tx, ty, tz] = GACHA_LAYOUT.tree;
+  const [ux, uy, uz] = GACHA_LAYOUT.usagi;
+
+  return (
+    <>
+      <fogExp2 attach="fog" args={[initial.fog, initial.fogDensity]} />
+      <hemisphereLight ref={hemiRef} args={[initial.hemiSky, initial.hemiGround, initial.hemiIntensity]} />
+
+      {/* 은은한 달빛(또는 황혼 키라이트) */}
+      <directionalLight
+        ref={keyRef}
+        position={[3.8, 7.6, 5.4]}
+        color={initial.keyColor}
+        intensity={initial.keyIntensity}
+        castShadow
+        shadow-mapSize={[SHADOW_MAP_SIZE, SHADOW_MAP_SIZE]}
+        shadow-camera-left={-6.5}
+        shadow-camera-right={6.5}
+        shadow-camera-top={6.5}
+        shadow-camera-bottom={-6.5}
+        shadow-camera-near={1}
+        shadow-camera-far={24}
+        shadow-bias={-0.0005}
+      />
+      <directionalLight ref={rimRef} position={[-5.4, 4.0, -4.0]} color={initial.rimColor} intensity={initial.rimIntensity} />
+
+      {/* 벚꽃 크리스마스 트리 따뜻한 꿀금빛 로컬 조명 */}
+      <pointLight
+        ref={treeLightRef}
+        position={[tx, ty + 3.42, tz + 0.45]}
+        color="#ffd494"
+        intensity={initial.treeLightIntensity}
+        distance={3.8}
+        decay={2}
+      />
+
+      {/* 밤하늘 배경 속 우사기 얼굴과 크림빛 몸체를 부드럽게 살려 주는 필라이트 */}
+      <pointLight
+        ref={usagiLightRef}
+        position={[ux + 0.15, uy + 1.35, uz + 1.45]}
+        color="#ffe6c8"
+        intensity={initial.usagiFillIntensity}
+        distance={3.6}
+        decay={2}
+      />
+
+      {/* 이음새 없이 밤안개로 굽이쳐 사라지는 텍스처 잔디 언덕 */}
+      <mesh geometry={meadowGeo} receiveShadow>
+        <meshStandardMaterial
+          ref={grassMatRef}
+          color={initial.grassTint}
+          map={grassTextures.colorMap}
+          bumpMap={grassTextures.bumpMap}
+          bumpScale={0.085}
+          roughnessMap={grassTextures.roughnessMap}
+          roughness={0.95}
+          metalness={0.02}
+        />
+      </mesh>
+      <GrassField />
+    </>
+  );
+}
+
+function DecorativeGifts() {
+  return (
+    <group>
+      {DECOR_GIFTS.map((gift, index) => {
+        const y = getGroundHeight(gift.x, gift.z) + gift.size[1] / 2;
+        return (
+          <group key={index} position={[gift.x, y, gift.z]} rotation-y={gift.rot}>
+            <mesh castShadow receiveShadow>
+              <boxGeometry args={gift.size} />
+              <meshStandardMaterial color={gift.color} roughness={0.58} />
+            </mesh>
+            <mesh>
+              <boxGeometry args={[gift.size[0] + 0.02, gift.size[1] + 0.01, 0.055]} />
+              <meshStandardMaterial color={gift.ribbon} metalness={0.35} roughness={0.38} />
+            </mesh>
+            <mesh>
+              <boxGeometry args={[0.055, gift.size[1] + 0.01, gift.size[2] + 0.02]} />
+              <meshStandardMaterial color={gift.ribbon} metalness={0.35} roughness={0.38} />
+            </mesh>
+          </group>
+        );
+      })}
+    </group>
+  );
+}
+
+function GachaControls() {
+  const controlsRef = useRef<OrbitControlsImpl>(null);
+  const phase = useGachaStore((state) => state.phase);
+
+  return (
+    <OrbitControls
+      ref={controlsRef}
+      makeDefault
+      enablePan={false}
+      enableDamping
+      dampingFactor={0.08}
+      target={[...GACHA_CAMERA.target]}
+      minDistance={GACHA_CAMERA.minDistance}
+      maxDistance={GACHA_CAMERA.maxDistance}
+      maxPolarAngle={GACHA_CAMERA.maxPolarAngle}
+      minPolarAngle={0.3}
+      enabled={phase !== "OPENING"}
+    />
+  );
+}
+
+export default function GachaScene() {
+  return (
+    <Canvas
+      shadows="percentage"
+      dpr={[MIN_DPR, MAX_DPR]}
+      camera={{
+        fov: GACHA_CAMERA.fov,
+        position: [...GACHA_CAMERA.position],
+        near: 0.1,
+        far: 120,
+      }}
+      gl={{
+        powerPreference: "high-performance",
+        toneMapping: ACESFilmicToneMapping,
+        toneMappingExposure: GACHA_EXPOSURE,
+      }}
+    >
+      <AdaptiveResolution />
+      <GachaSky />
+      <DayNightLighting />
+      <Environment resolution={ENVIRONMENT_RESOLUTION} frames={1}>
+        <Lightformer form="ring" intensity={0.48} position={[0, 7, 2]} rotation={[Math.PI / 2, 0, 0]} scale={14} color="#c8c4e8" />
+        <Lightformer form="circle" intensity={0.38} position={[-6, 4, 4]} scale={6} color="#d9a4bc" />
+        <Lightformer form="circle" intensity={0.46} position={[6, 3, -2]} scale={6} color="#ffd69c" />
+      </Environment>
+
+      <GachaControls />
+      <SakuraChristmasTree />
+      <DecorativeGifts />
+      <GachaMachine />
+      <GachaCapsule />
+      <ModelErrorBoundary>
+        <Suspense fallback={null}>
+          <GachaUsagi />
+        </Suspense>
+      </ModelErrorBoundary>
+      <SakuraPetals />
+      <Suspense fallback={null}>{BLOOM_ENABLED && <GachaBloom />}</Suspense>
+    </Canvas>
+  );
+}

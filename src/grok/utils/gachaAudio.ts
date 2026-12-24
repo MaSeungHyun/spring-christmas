@@ -1,0 +1,118 @@
+/** Web Audio로 합성하는 가챠 효과음 모음. 오디오가 막혀 있어도 오류를 던지지 않는다. */
+let audioCtx: AudioContext | null = null;
+
+function getAudioContext(): AudioContext | null {
+  if (typeof window === "undefined") return null;
+  if (audioCtx) return audioCtx;
+  const AudioCtor = window.AudioContext ?? (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!AudioCtor) return null;
+  try {
+    audioCtx = new AudioCtor();
+    return audioCtx;
+  } catch {
+    return null;
+  }
+}
+
+export function unlockGachaAudio() {
+  const ctx = getAudioContext();
+  if (!ctx) return;
+  if (ctx.state === "suspended") {
+    void ctx.resume().catch(() => {});
+  }
+}
+
+function playTone(
+  ctx: AudioContext,
+  frequency: number,
+  startOffset: number,
+  duration: number,
+  volume: number,
+  type: OscillatorType = "triangle",
+  endFrequency?: number,
+) {
+  const now = ctx.currentTime + startOffset;
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(frequency, now);
+  if (endFrequency !== undefined) {
+    osc.frequency.exponentialRampToValueAtTime(Math.max(40, endFrequency), now + duration);
+  }
+  gain.gain.setValueAtTime(0.0001, now);
+  gain.gain.linearRampToValueAtTime(volume, now + Math.min(0.02, duration * 0.2));
+  gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+  osc.connect(gain);
+  gain.connect(ctx.destination);
+  osc.start(now);
+  osc.stop(now + duration + 0.02);
+}
+
+/** 다이얼을 돌릴 때의 딸깍거리는 래칫 소리. */
+export function playDialTurnSequence(enabled: boolean) {
+  if (!enabled) return;
+  const ctx = getAudioContext();
+  if (!ctx) return;
+  unlockGachaAudio();
+  const clicks = 8;
+  for (let i = 0; i < clicks; i += 1) {
+    const offset = i * 0.145;
+    playTone(ctx, 560 + i * 32, offset, 0.055, 0.09, "square", 290);
+    playTone(ctx, 1120 + i * 45, offset, 0.04, 0.035, "sine", 780);
+  }
+}
+
+/** 캡슐이 배출구로 굴러 떨어질 때의 통통 소리. */
+export function playCapsuleDropSound(enabled: boolean) {
+  if (!enabled) return;
+  const ctx = getAudioContext();
+  if (!ctx) return;
+  unlockGachaAudio();
+  playTone(ctx, 420, 0, 0.12, 0.12, "triangle", 170);
+  playTone(ctx, 290, 0.28, 0.09, 0.08, "triangle", 140);
+  playTone(ctx, 987.77, 0.42, 0.22, 0.06, "sine");
+  playTone(ctx, 1318.51, 0.5, 0.28, 0.055, "sine");
+}
+
+/** 새 선물을 머신에 넣었을 때의 반짝이는 소리. */
+export function playGiftInsertSound(enabled: boolean) {
+  if (!enabled) return;
+  const ctx = getAudioContext();
+  if (!ctx) return;
+  unlockGachaAudio();
+  playTone(ctx, 523.25, 0, 0.11, 0.08, "sine");
+  playTone(ctx, 659.25, 0.08, 0.11, 0.08, "sine");
+  playTone(ctx, 783.99, 0.16, 0.16, 0.085, "sine");
+  playTone(ctx, 1046.5, 0.25, 0.28, 0.09, "triangle");
+}
+
+/** 캡슐을 열 때의 3박자 두근두근 상승 차임. */
+export function playOpeningSuspenseSound(enabled: boolean) {
+  if (!enabled) return;
+  const ctx = getAudioContext();
+  if (!ctx) return;
+  unlockGachaAudio();
+  // 1박자 - 2박자 - 3박자 점점 높아지는 기대감
+  playTone(ctx, 392.0, 0.0, 0.22, 0.075, "sine", 440);
+  playTone(ctx, 493.88, 0.36, 0.26, 0.085, "sine", 587.33);
+  playTone(ctx, 587.33, 0.72, 0.3, 0.095, "triangle", 783.99);
+  playTone(ctx, 783.99, 1.05, 0.42, 0.11, "sine", 1318.51);
+  playTone(ctx, 1046.5, 1.24, 0.24, 0.07, "triangle", 1567.98);
+}
+
+/** 선물이 튀어나오는 순간의 축하 팝 & 오르골 팡파레. */
+export function playRevealFanfareSound(enabled: boolean) {
+  if (!enabled) return;
+  const ctx = getAudioContext();
+  if (!ctx) return;
+  unlockGachaAudio();
+  // 밝은 팝 효과
+  playTone(ctx, 320, 0, 0.09, 0.14, "triangle", 1200);
+  // 징글벨 느낌의 반짝이는 아르페지오
+  const notes = [659.25, 783.99, 1046.5, 1318.51, 1567.98];
+  notes.forEach((freq, idx) => {
+    playTone(ctx, freq, 0.05 + idx * 0.08, 0.45, 0.075, "sine");
+  });
+  playTone(ctx, 1046.5, 0.46, 0.65, 0.055, "triangle");
+  playTone(ctx, 1318.51, 0.46, 0.65, 0.05, "triangle");
+}
