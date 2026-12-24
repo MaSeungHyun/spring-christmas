@@ -66,44 +66,18 @@ export default function GachaStartOverlay() {
           handleStart();
         }
       }}
-      className={`grok-start-overlay fixed inset-0 z-40 flex cursor-pointer flex-col items-center justify-center px-6 outline-none select-none ${
+      className={`grok-start-overlay absolute inset-0 z-40 flex cursor-pointer flex-col items-center justify-center px-6 outline-none select-none ${
         fadingIn && !fadingOut ? "grok-start-overlay-visible" : ""
-      } ${fadingOut ? "grok-start-overlay-exit" : ""}`}
+      } ${fadingOut ? "grok-start-overlay-exit pointer-events-none" : ""}`}
       style={{
         transitionDuration: fadingOut ? `${FADE_OUT_MS}ms` : `${FADE_IN_MS}ms`,
       }}
     >
-      <div className="grok-start-card flex max-w-md flex-col items-center gap-5 rounded-2xl px-8 py-10">
+      <div className="grok-start-card flex max-w-md flex-col items-center rounded-2xl px-8 py-10">
         <p className="text-center text-lg font-medium text-text-primary">
           갓챠를 돌려 선물을 뽑아보세요.
         </p>
-        <div className="flex flex-col items-center gap-3">
-          <MusicNoteIcon />
-          <span className="grok-start-hint text-sm text-text-secondary">
-            터치해서 노래와 함께 시작하기
-          </span>
-        </div>
       </div>
     </div>
-  );
-}
-
-function MusicNoteIcon() {
-  return (
-    <svg
-      className="grok-start-music-icon size-10 text-brand-primary"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <circle cx="6" cy="18" r="3" fill="currentColor" fillOpacity="0.25" />
-      <circle cx="18" cy="16" r="3" fill="currentColor" fillOpacity="0.25" />
-      <path d="M9 18V6l12-3v13" />
-      <path d="M9 10l12-3" />
-    </svg>
   );
 }
