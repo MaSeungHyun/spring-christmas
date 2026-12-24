@@ -23,8 +23,8 @@ export default function GiftRevealModal() {
   return (
     <Dialog.Root open={open} onOpenChange={(nextOpen) => !nextOpen && resetToIdle()}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 bg-black/45 backdrop-blur-xs" />
-        <Dialog.Content className="fixed inset-x-4 top-1/2 mx-auto flex max-w-sm -translate-y-1/2 flex-col gap-4 rounded-2xl border border-line/40 bg-paper p-6 text-center text-ink shadow-2xl outline-none">
+        <Dialog.Overlay className="fixed inset-0 z-30 bg-black/45 backdrop-blur-xs" />
+        <Dialog.Content className="fixed inset-x-4 top-1/2 z-30 mx-auto flex max-w-sm -translate-y-1/2 flex-col gap-4 rounded-2xl border border-line/40 bg-paper p-6 text-center text-ink shadow-2xl outline-none">
           <div className="flex flex-col items-center gap-2">
             <span className="inline-flex items-center gap-2 rounded-full bg-ink/10 px-3 py-1 text-xs font-semibold text-ink">
               <span className={cn("size-3 rounded-full border border-ink/20", palette?.swatchClass)} aria-hidden="true" />

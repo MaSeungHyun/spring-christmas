@@ -64,8 +64,8 @@ export default function GiftManagerModal() {
       }}
     >
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 bg-black/50 backdrop-blur-xs" />
-        <Dialog.Content className="fixed inset-x-4 top-1/2 mx-auto flex max-h-screen max-w-md -translate-y-1/2 flex-col gap-4 overflow-y-auto rounded-2xl border border-line bg-surface-1 p-5 text-text-primary shadow-2xl outline-none">
+        <Dialog.Overlay className="fixed inset-0 z-30 bg-black/50 backdrop-blur-xs" />
+        <Dialog.Content className="fixed inset-x-4 top-1/2 z-30 mx-auto flex max-h-screen max-w-md -translate-y-1/2 flex-col gap-4 overflow-y-auto rounded-2xl border border-line bg-surface-1 p-5 text-text-primary shadow-2xl outline-none">
           <div className="flex items-center justify-between gap-2">
             <Dialog.Title className="text-lg font-semibold">
               {managerTab === "add" ? "가챠 머신에 선물 넣기" : "내 선물 보관함"}

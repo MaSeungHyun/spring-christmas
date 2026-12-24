@@ -45,8 +45,8 @@ export default function GachaCodeModal() {
   return (
     <Dialog.Root open={open} onOpenChange={(nextOpen) => !nextOpen && closeCodeModal()}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 bg-black/45 backdrop-blur-xs" />
-        <Dialog.Content className="grok-popover fixed inset-x-4 top-1/2 mx-auto flex max-w-sm -translate-y-1/2 flex-col gap-4 rounded-2xl p-6 text-center text-text-primary outline-none">
+        <Dialog.Overlay className="fixed inset-0 z-30 bg-black/45 backdrop-blur-xs" />
+        <Dialog.Content className="grok-popover fixed inset-x-4 top-1/2 z-30 mx-auto flex max-w-sm -translate-y-1/2 flex-col gap-4 rounded-2xl p-6 text-center text-text-primary outline-none">
           <div className="flex flex-col items-center gap-2">
             <Dialog.Title className="text-xl font-semibold break-keep">뽑기 기회 초기화</Dialog.Title>
             <Dialog.Description className="text-sm leading-relaxed break-keep text-text-secondary">
