@@ -1,7 +1,7 @@
 import { IS_TOUCH_DEVICE } from "@/lib/device";
 
 /** 휴대폰은 화면이 작고 촘촘해서, 값을 낮춰도 차이가 거의 보이지 않는다. */
-export const MAX_DPR = 2;
+export const MAX_DPR = IS_TOUCH_DEVICE ? 1.5 : 2;
 export const MIN_DPR = 1;
 export const SHADOW_MAP_SIZE = IS_TOUCH_DEVICE ? 1024 : 2048;
 export const ENVIRONMENT_RESOLUTION = IS_TOUCH_DEVICE ? 64 : 128;

@@ -14,6 +14,7 @@ import {
 import type { DirectionalLight, FogExp2, HemisphereLight, InstancedMesh, MeshStandardMaterial, PointLight } from "three";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import { BLOOM_ENABLED, ENVIRONMENT_RESOLUTION, MAX_DPR, MIN_DPR, SHADOW_MAP_SIZE } from "@/constants/quality";
+import { IS_TOUCH_DEVICE } from "@/lib/device";
 import { MAX_FRAME_SECONDS } from "@/constants/scene";
 import riggedUsagiUrl from "@/grok/assets/usagi_rigged.glb?url";
 import {
@@ -342,6 +343,14 @@ function DecorativeGifts() {
   );
 }
 
+const FOLLOW_TARGET_HEIGHT = 0.72;
+/** 가로(XZ) 추적 속도. 클수록 우사기에 빨리 붙는다. */
+const FOLLOW_RATE_XZ = 6.5;
+/** 세로(Y) 추적 속도. 언덕·들어올림에 카메라가 천천히 반응하도록 낮게 둔다. */
+const FOLLOW_RATE_Y = 2.2;
+/** 이보다 작은 세로 차이는 따라가지 않아 미세한 흔들림을 막는다 (m). */
+const FOLLOW_Y_DEAD_ZONE = 0.015;
+
 const INTRO_PULLBACK_SECONDS = 2.2;
 const CRANK_ZOOM_IN_SECONDS = 0.78;
 const CRANK_PAW_HIDE_SECONDS = 0.18;
@@ -383,6 +392,9 @@ function GachaControls() {
   const followCam = useRef({
     desiredTarget: new Vector3(),
     delta: new Vector3(),
+    /** 카메라가 따라가고 있는 기준 높이(우사기 발밑 지형 높이를 천천히 추적). */
+    followY: 0,
+    initialized: false,
   });
 
   // CRANKING 진입 시 사용자의 현재 구도를 저장해 두고, 끝나면 그 구도로 되돌린다.
@@ -519,11 +531,31 @@ function GachaControls() {
     if (controls.enabled !== enabled) controls.enabled = enabled;
 
     // 일반 탐색 상태에서는 사용자의 회전·줌 구도를 유지한 채 카메라와 타깃을 함께 이동시켜 메인 우사기를 부드럽게 따라간다.
+    const follow = followCam.current;
+    if (!follow.initialized) {
+      follow.initialized = true;
+      follow.followY = controls.target.y;
+    }
+
     if (enabled) {
-      const follow = followCam.current;
-      follow.desiredTarget.set(player.position.x, player.position.y + 0.72, player.position.z);
-      const alpha = 1 - Math.exp(-6.5 * dt);
-      follow.delta.copy(follow.desiredTarget).sub(controls.target).multiplyScalar(alpha);
+      follow.desiredTarget.set(player.position.x, player.position.y + FOLLOW_TARGET_HEIGHT, player.position.z);
+      const alphaXZ = 1 - Math.exp(-FOLLOW_RATE_XZ * dt);
+
+      // 세로는 기준 높이(followY)만 천천히 옮기고, 그만큼 타깃과 카메라를 함께 이동시킨다.
+      // 사용자가 회전으로 바꾼 상하 구도는 그대로 유지되고, 언덕을 오르내릴 때 덜컹이지 않는다.
+      let dy = 0;
+      const yDiff = follow.desiredTarget.y - follow.followY;
+      if (Math.abs(yDiff) > FOLLOW_Y_DEAD_ZONE) {
+        const alphaY = 1 - Math.exp(-FOLLOW_RATE_Y * dt);
+        dy = yDiff * alphaY;
+        follow.followY += dy;
+      }
+
+      follow.delta.set(
+        (follow.desiredTarget.x - controls.target.x) * alphaXZ,
+        dy,
+        (follow.desiredTarget.z - controls.target.z) * alphaXZ,
+      );
       controls.target.add(follow.delta);
       camera.position.add(follow.delta);
     }
@@ -535,7 +567,9 @@ function GachaControls() {
       makeDefault
       enablePan={false}
       enableDamping
-      dampingFactor={0.08}
+      dampingFactor={IS_TOUCH_DEVICE ? 0.11 : 0.08}
+      rotateSpeed={IS_TOUCH_DEVICE ? 0.7 : 1}
+      zoomSpeed={IS_TOUCH_DEVICE ? 0.85 : 1}
       target={[...GACHA_CAMERA.target]}
       minDistance={GACHA_CAMERA.minDistance}
       maxDistance={GACHA_CAMERA.maxDistance}
@@ -574,7 +608,6 @@ export default function GachaScene() {
         <Lightformer form="circle" intensity={0.46} position={[6, 3, -2]} scale={6} color="#ffd69c" />
       </Environment>
 
-      <GachaControls />
       <SakuraChristmasTree />
       <DecorativeGifts />
       <GachaMachine />
@@ -586,6 +619,8 @@ export default function GachaScene() {
         </Suspense>
       </ModelErrorBoundary>
       <SakuraPetals />
+      {/* 카메라 추적은 우사기 이동 뒤에 오도록 씬 오브젝트들 다음에 둔다. */}
+      <GachaControls />
       {BLOOM_ENABLED && <GachaBloom />}
     </Canvas>
   );

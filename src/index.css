@@ -22,6 +22,11 @@ body,
   height: 100%;
 }
 
+/* 모바일 브라우저가 캔버스 드래그를 스크롤·당겨서 새로고침으로 가로채지 않게 한다. */
+canvas {
+  touch-action: none;
+}
+
 body {
   margin: 0;
   overflow: hidden;

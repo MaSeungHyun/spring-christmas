@@ -617,6 +617,9 @@ export default function GachaUsagi() {
     [],
   );
 
+  // 우선순위 -0.5: OrbitControls 갱신(-1) 다음, 카메라 추적(0)보다 먼저 실행해
+  // 같은 프레임에 움직인 우사기 위치를 카메라가 바로 따라가게 한다(1프레임 지연 방지).
+  // 음수 우선순위는 R3F 자동 렌더링을 끄지 않는다.
   useFrame((_, rawDelta) => {
     const dt = Math.min(rawDelta, MAX_FRAME_SECONDS);
     const root = rootRef.current;
@@ -1131,7 +1134,7 @@ export default function GachaUsagi() {
       hat.position.copy(scratch.headPos).add(scratch.hatOffset);
       hat.quaternion.copy(scratch.headQuat).multiply(scratch.hatTiltQuat);
     }
-  });
+  }, -0.5);
 
   const handleClick = (event: ThreeEvent<MouseEvent>) => {
     event.stopPropagation();

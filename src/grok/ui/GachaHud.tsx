@@ -8,7 +8,6 @@ import { player, pressJump, setMoveInput } from "@/lib/player";
 import { cn } from "@/lib/style";
 import { useMusicStore } from "@/stores/useMusicStore";
 
-const JOYSTICK_TRAVEL = 60;
 const JOYSTICK_DEAD_ZONE = 0.12;
 
 /** 컨셉 목업에 맞춘 미니멀 글래스모피즘 야간 HUD와 모바일 엄지 최적화 컨트롤. */
@@ -129,7 +128,7 @@ export default function GachaHud() {
                 pressJump();
               }
             }}
-            className="grok-btn-jump pointer-events-auto flex size-24 touch-none flex-col items-center justify-center gap-1 rounded-full text-base font-semibold outline-none focus-visible:ring-2 focus-visible:ring-brand-primary sm:size-26"
+            className="grok-btn-jump pointer-events-auto flex size-18 touch-none flex-col items-center justify-center gap-0.5 rounded-full text-xs font-semibold outline-none focus-visible:ring-2 focus-visible:ring-brand-primary sm:size-20 sm:text-sm"
           >
             <JumpHopIcon />
             <span>점프</span>
@@ -151,11 +150,12 @@ function GlassJoystick() {
   };
   const steer = (event: PointerEvent<HTMLDivElement>) => {
     const box = event.currentTarget.getBoundingClientRect();
-    const x = (event.clientX - box.left - box.width / 2) / JOYSTICK_TRAVEL;
-    const y = (event.clientY - box.top - box.height / 2) / JOYSTICK_TRAVEL;
+    const travel = box.width * 0.31;
+    const x = (event.clientX - box.left - box.width / 2) / travel;
+    const y = (event.clientY - box.top - box.height / 2) / travel;
     const length = Math.hypot(x, y);
     const scale = length > 1 ? 1 / length : 1;
-    moveKnob(x * scale * JOYSTICK_TRAVEL, y * scale * JOYSTICK_TRAVEL);
+    moveKnob(x * scale * travel, y * scale * travel);
     if (length < JOYSTICK_DEAD_ZONE) setMoveInput(0, 0);
     else setMoveInput(x * scale, -y * scale);
   };
@@ -179,7 +179,7 @@ function GlassJoystick() {
     <div
       role="application"
       aria-label="끌어서 캐릭터 움직이기"
-      className="grok-joystick pointer-events-auto flex size-44 touch-none items-center justify-center rounded-full"
+      className="grok-joystick pointer-events-auto flex size-32 touch-none items-center justify-center rounded-full sm:size-36"
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onLostPointerCapture={handleLostCapture}
@@ -197,7 +197,7 @@ function GlassJoystick() {
       <span className="pointer-events-none absolute right-2.5 rotate-90 text-xs text-text-primary/55" aria-hidden="true">
         ⌃
       </span>
-      <div ref={knobRef} className="grok-joystick-knob size-20 rounded-full" />
+      <div ref={knobRef} className="grok-joystick-knob size-14 rounded-full sm:size-16" />
     </div>
   );
 }
@@ -248,7 +248,7 @@ function MoonIcon() {
 
 function JumpHopIcon() {
   return (
-    <svg className="size-7 sm:size-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg className="size-5 sm:size-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M12 4.5l5.5 5.5H14v5h-4v-5H6.5L12 4.5Z" fill="currentColor" fillOpacity="0.16" />
       <path d="M8.5 19h7" />
     </svg>
