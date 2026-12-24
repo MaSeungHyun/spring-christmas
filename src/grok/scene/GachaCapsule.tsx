@@ -61,6 +61,8 @@ export default function GachaCapsule() {
   const burstStarsRef = useRef<InstancedMesh>(null);
   const phaseTimeRef = useRef(0);
   const prevPhaseRef = useRef(phase);
+  // REVEAL이 아닐 때 폭죽 인스턴스를 한 번 숨긴 뒤에는 매 프레임 다시 쓰지 않는다.
+  const burstHiddenRef = useRef(false);
 
   const petalGeo = useMemo(() => createSakuraPetalGeometry(1.1), []);
   useEffect(() => () => petalGeo.dispose(), [petalGeo]);
@@ -202,8 +204,18 @@ export default function GachaCapsule() {
       mesh.instanceMatrix.needsUpdate = true;
     };
 
-    updateBurst(burstPetalsRef.current, petalSeeds);
-    updateBurst(burstStarsRef.current, starSeeds);
+    if (phase === "REVEAL") {
+      burstHiddenRef.current = false;
+      updateBurst(burstPetalsRef.current, petalSeeds);
+      updateBurst(burstStarsRef.current, starSeeds);
+    } else if (!burstPetalsRef.current || !burstStarsRef.current) {
+      // 캡슐이 사라져 폭죽 메시가 언마운트되면, 다음에 다시 나타날 때 새로 숨겨야 한다.
+      burstHiddenRef.current = false;
+    } else if (!burstHiddenRef.current) {
+      updateBurst(burstPetalsRef.current, petalSeeds);
+      updateBurst(burstStarsRef.current, starSeeds);
+      burstHiddenRef.current = true;
+    }
   });
 
   if (phase !== "DROPPING" && phase !== "OPENING" && phase !== "REVEAL") return null;

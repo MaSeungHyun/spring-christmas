@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useLayoutEffect, useMemo } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import { HalfFloatType, Vector2, WebGLRenderTarget } from "three";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
@@ -16,12 +16,16 @@ export default function GachaBloom() {
   const dpr = useThree((state) => state.viewport.dpr);
 
   const composer = useMemo(() => {
-    const target = new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples: 4 });
+    const initialWidth = Math.max(1, Math.floor(size.width * dpr));
+    const initialHeight = Math.max(1, Math.floor(size.height * dpr));
+    const target = new WebGLRenderTarget(initialWidth, initialHeight, { type: HalfFloatType, samples: 4 });
     const result = new EffectComposer(gl, target);
+    result.setPixelRatio(dpr);
+    result.setSize(size.width, size.height);
     result.addPass(new RenderPass(scene, camera));
     result.addPass(
       new UnrealBloomPass(
-        new Vector2(1, 1),
+        new Vector2(initialWidth, initialHeight),
         GACHA_BLOOM.strength,
         GACHA_BLOOM.radius,
         GACHA_BLOOM.threshold,
@@ -29,9 +33,11 @@ export default function GachaBloom() {
     );
     result.addPass(new OutputPass());
     return result;
+    // size/dpr 변경은 아래 useLayoutEffect에서 리사이즈만 수행한다.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gl, scene, camera]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     composer.setPixelRatio(dpr);
     composer.setSize(size.width, size.height);
   }, [composer, dpr, size]);

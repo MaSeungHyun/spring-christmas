@@ -42,6 +42,9 @@ interface GachaState {
   lastInsertAt: number;
   usagiTapAt: number;
   nearMachine: boolean;
+  /** 오프닝 필기체 인트로가 끝나 3D 씬과 카메라 줌아웃을 시작할 준비가 됐는지 여부. */
+  introDone: boolean;
+  finishIntro: () => void;
   /** 사용자가 손으로 돌린 누적 각도(라디안, 0..2π). 머신 다이얼이 쓰고 진행 링·캡슐 소용돌이에 반영된다. */
   crankAngle: number;
   setCrankAngle: (angle: number) => void;
@@ -133,6 +136,7 @@ export const useGachaStore = create<GachaState>((set, get) => ({
   lastInsertAt: 0,
   usagiTapAt: 0,
   nearMachine: false,
+  introDone: false,
   crankAngle: 0,
   crankZoomReady: false,
   crankZoomingOut: false,
@@ -263,5 +267,6 @@ export const useGachaStore = create<GachaState>((set, get) => ({
   closeManager: () => set({ managerTab: null }),
   tapUsagi: () => set({ usagiTapAt: performance.now() }),
   setNearMachine: (near) => set((state) => (state.nearMachine === near ? state : { nearMachine: near })),
+  finishIntro: () => set({ introDone: true }),
   clearPendingTimers: () => clearPhaseTimer(),
 }));

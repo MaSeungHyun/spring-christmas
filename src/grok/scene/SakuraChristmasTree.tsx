@@ -11,6 +11,7 @@ import {
   Vector3,
 } from "three";
 import type { InstancedMesh, MeshStandardMaterial } from "three";
+import { placeBulbInstances, useBulbInstances } from "@/grok/scene/gachaBulbInstances";
 import {
   GACHA_COLORS,
   GACHA_LAYOUT,
@@ -27,6 +28,19 @@ import { useGachaStore } from "@/grok/stores/useGachaStore";
 import { IS_TOUCH_DEVICE } from "@/lib/device";
 
 const GOLDEN_ANGLE = 2.39996323;
+const HERO_BULB_MATERIAL = {
+  color: "#fff1cc",
+  emissive: "#ffcf78",
+  emissiveIntensity: GACHA_COLORS[useGachaStore.getState().timeOfDay].lampGlow,
+  toneMapped: false,
+} as const;
+const BG_BULB_MATERIAL = {
+  color: "#fff0cc",
+  emissive: "#ffcf78",
+  emissiveIntensity: GACHA_COLORS[useGachaStore.getState().timeOfDay].lampGlow * 0.9,
+  toneMapped: false,
+} as const;
+
 const ORNAMENT_COLORS = ["#c84f67", "#d4a24c", "#8bc4b0"] as const;
 
 const CONE_BASE_Y = 0.44;
@@ -112,8 +126,8 @@ export default function SakuraChristmasTree() {
   const ornamentsRef = useRef<InstancedMesh>(null);
   const fallenPetalsRef = useRef<InstancedMesh>(null);
   const starMatRef = useRef<MeshStandardMaterial>(null);
-  const bulbMatsRef = useRef<Array<MeshStandardMaterial | null>>([]);
-  const bgBulbMatsRef = useRef<Array<MeshStandardMaterial | null>>([]);
+  const heroBulbsRef = useRef<InstancedMesh>(null);
+  const bgBulbsRef = useRef<InstancedMesh>(null);
 
   const blossomGeo = useMemo(() => create3DSakuraBlossomGeometry(0.145), []);
   const petalGeo = useMemo(() => createSakuraPetalGeometry(1.0), []);
@@ -307,6 +321,9 @@ export default function SakuraChristmasTree() {
     return { allBlossoms: blossoms, ornaments: ornList, bgLights: extraLights };
   }, []);
 
+  const heroBulbs = useBulbInstances(0.032, 10, 8, HERO_BULB_MATERIAL, heroLights.length);
+  const bgBulbs = useBulbInstances(0.038, 8, 8, BG_BULB_MATERIAL, bgLights.length);
+
   // 언덕에 떨어진 곡면 벚꽃잎들
   const fallenPetals = useMemo(() => {
     return Array.from({ length: GACHA_PARTICLE_COUNTS.fallenPetals }, (_, i) => {
@@ -410,22 +427,30 @@ export default function SakuraChristmasTree() {
     }
   }, [allBlossoms, ornaments, fallenPetals]);
 
+  useEffect(() => {
+    placeBulbInstances(heroBulbsRef.current, heroLights);
+    placeBulbInstances(bgBulbsRef.current, bgLights);
+  }, [heroLights, bgLights, heroBulbs, bgBulbs]);
+
   useFrame(({ clock }) => {
     const t = clock.getElapsedTime();
     const preset = GACHA_COLORS[timeOfDay];
     if (starMatRef.current) {
       starMatRef.current.emissiveIntensity = preset.treeStarGlow * (0.9 + Math.sin(t * 2.4) * 0.14);
     }
-    bulbMatsRef.current.forEach((mat, idx) => {
-      if (!mat) return;
-      const pulse = 0.72 + 0.28 * Math.sin(t * 2.6 + (heroLights[idx]?.phase ?? 0));
-      mat.emissiveIntensity = preset.lampGlow * pulse;
-    });
-    bgBulbMatsRef.current.forEach((mat, idx) => {
-      if (!mat) return;
-      const pulse = 0.68 + 0.32 * Math.sin(t * 2.1 + (bgLights[idx]?.phase ?? 0));
-      mat.emissiveIntensity = preset.lampGlow * 0.9 * pulse;
-    });
+    // 기존과 동일: emissiveIntensity = lampGlow * pulse. 기본 발광은 재질에, pulse는 인스턴스 속성에 넣는다.
+    if (heroBulbs.material.emissiveIntensity !== preset.lampGlow) heroBulbs.material.emissiveIntensity = preset.lampGlow;
+    if (bgBulbs.material.emissiveIntensity !== preset.lampGlow * 0.9) bgBulbs.material.emissiveIntensity = preset.lampGlow * 0.9;
+    const heroPulse = heroBulbs.pulse.array as Float32Array;
+    for (let idx = 0; idx < heroLights.length; idx += 1) {
+      heroPulse[idx] = 0.72 + 0.28 * Math.sin(t * 2.6 + heroLights[idx].phase);
+    }
+    heroBulbs.pulse.needsUpdate = true;
+    const bgPulse = bgBulbs.pulse.array as Float32Array;
+    for (let idx = 0; idx < bgLights.length; idx += 1) {
+      bgPulse[idx] = 0.68 + 0.32 * Math.sin(t * 2.1 + bgLights[idx].phase);
+    }
+    bgBulbs.pulse.needsUpdate = true;
   });
 
   return (
@@ -471,20 +496,11 @@ export default function SakuraChristmasTree() {
         <mesh geometry={garlandGeo}>
           <meshStandardMaterial color={GACHA_COLORS.machineGold} metalness={0.62} roughness={0.32} />
         </mesh>
-        {heroLights.map((light, idx) => (
-          <mesh key={idx} position={[light.x, light.y, light.z]}>
-            <sphereGeometry args={[0.032, 10, 8]} />
-            <meshStandardMaterial
-              ref={(mat) => {
-                bulbMatsRef.current[idx] = mat;
-              }}
-              color="#fff1cc"
-              emissive="#ffcf78"
-              emissiveIntensity={GACHA_COLORS[timeOfDay].lampGlow}
-              toneMapped={false}
-            />
-          </mesh>
-        ))}
+        <instancedMesh
+          ref={heroBulbsRef}
+          args={[heroBulbs.geometry, heroBulbs.material, heroLights.length]}
+          frustumCulled={false}
+        />
 
         {/* 꼭대기에 선명하게 빛나는 5각 황금 별 */}
         <mesh geometry={starGeo} position={[0, CONE_BASE_Y + CONE_HEIGHT + 0.22, 0]} castShadow>
@@ -522,20 +538,11 @@ export default function SakuraChristmasTree() {
       })}
 
       {/* 배경 벚꽃나무의 은은한 전구 보케 포인트 */}
-      {bgLights.map((light, idx) => (
-        <mesh key={idx} position={[light.x, light.y, light.z]}>
-          <sphereGeometry args={[0.038, 8, 8]} />
-          <meshStandardMaterial
-            ref={(mat) => {
-              bgBulbMatsRef.current[idx] = mat;
-            }}
-            color="#fff0cc"
-            emissive="#ffcf78"
-            emissiveIntensity={GACHA_COLORS[timeOfDay].lampGlow * 0.9}
-            toneMapped={false}
-          />
-        </mesh>
-      ))}
+      <instancedMesh
+        ref={bgBulbsRef}
+        args={[bgBulbs.geometry, bgBulbs.material, bgLights.length]}
+        frustumCulled={false}
+      />
 
       {/* 잔디 위에 떨어진 곡면 벚꽃잎 */}
       <instancedMesh ref={fallenPetalsRef} args={[petalGeo, undefined, fallenPetals.length]} receiveShadow>

@@ -1,5 +1,5 @@
-import { lazy, Suspense, useEffect, useMemo, useRef } from "react";
-import { Environment, Lightformer, OrbitControls } from "@react-three/drei";
+import { Suspense, useEffect, useMemo, useRef } from "react";
+import { Environment, Lightformer, OrbitControls, useGLTF } from "@react-three/drei";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import {
   ACESFilmicToneMapping,
@@ -15,6 +15,7 @@ import type { DirectionalLight, FogExp2, HemisphereLight, InstancedMesh, MeshSta
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import { BLOOM_ENABLED, ENVIRONMENT_RESOLUTION, MAX_DPR, MIN_DPR, SHADOW_MAP_SIZE } from "@/constants/quality";
 import { MAX_FRAME_SECONDS } from "@/constants/scene";
+import riggedUsagiUrl from "@/grok/assets/usagi_rigged.glb?url";
 import {
   GACHA_CAMERA,
   GACHA_COLORS,
@@ -25,6 +26,7 @@ import {
   getGachaMachineFrontNormal,
   getGroundHeight,
 } from "@/grok/constants/gachaScene";
+import GachaBloom from "@/grok/scene/GachaBloom";
 import GachaCapsule from "@/grok/scene/GachaCapsule";
 import GachaMachine from "@/grok/scene/GachaMachine";
 import GachaSky from "@/grok/scene/GachaSky";
@@ -38,7 +40,7 @@ import { usagiGrabState } from "@/grok/utils/usagiGrab";
 import { AdaptiveResolution } from "@/viewport/AdaptiveQuality";
 import ModelErrorBoundary from "@/viewport/ModelErrorBoundary";
 
-const GachaBloom = lazy(() => import("@/grok/scene/GachaBloom"));
+useGLTF.preload(riggedUsagiUrl);
 
 const DECOR_GIFTS = [
   { x: -1.42, z: -1.02, size: [0.34, 0.28, 0.34] as const, rot: 0.32, color: "#df92a8", ribbon: "#d4a24c" },
@@ -168,6 +170,8 @@ function DayNightLighting() {
   const treeLightRef = useRef<PointLight>(null);
   const usagiLightRef = useRef<PointLight>(null);
   const grassMatRef = useRef<MeshStandardMaterial>(null);
+  // 전환이 목표 색에 수렴하면 매 프레임 보간을 건너뛴다(timeOfDay가 바뀌면 다시 시작).
+  const settledFor = useRef<string | null>(null);
 
   const meadowGeo = useMemo(() => createMeadowGeometry(), []);
   const grassTextures = useMemo(() => createGrassTextures(1, 1), []);
@@ -192,37 +196,57 @@ function DayNightLighting() {
   );
 
   useFrame((_, rawDelta) => {
+    if (settledFor.current === timeOfDay) return;
     const dt = Math.min(rawDelta, MAX_FRAME_SECONDS);
     const alpha = 1 - Math.exp(-3.2 * dt);
     const preset = GACHA_COLORS[timeOfDay];
 
     const fog = scene.fog as FogExp2 | null;
+    let settled = true;
     if (fog) {
+      settled = fog.color.equals(targetColors.fog) && fog.density === preset.fogDensity && settled;
       fog.color.lerp(targetColors.fog, alpha);
       fog.density += (preset.fogDensity - fog.density) * alpha;
+      if (scene.background instanceof Color) {
+        scene.background.copy(fog.color);
+      }
     }
     if (hemiRef.current) {
+      settled =
+        hemiRef.current.color.equals(targetColors.hemiSky) &&
+        hemiRef.current.groundColor.equals(targetColors.hemiGround) &&
+        hemiRef.current.intensity === preset.hemiIntensity &&
+        settled;
       hemiRef.current.color.lerp(targetColors.hemiSky, alpha);
       hemiRef.current.groundColor.lerp(targetColors.hemiGround, alpha);
       hemiRef.current.intensity += (preset.hemiIntensity - hemiRef.current.intensity) * alpha;
     }
     if (keyRef.current) {
+      settled =
+        keyRef.current.color.equals(targetColors.key) && keyRef.current.intensity === preset.keyIntensity && settled;
       keyRef.current.color.lerp(targetColors.key, alpha);
       keyRef.current.intensity += (preset.keyIntensity - keyRef.current.intensity) * alpha;
     }
     if (rimRef.current) {
+      settled =
+        rimRef.current.color.equals(targetColors.rim) && rimRef.current.intensity === preset.rimIntensity && settled;
       rimRef.current.color.lerp(targetColors.rim, alpha);
       rimRef.current.intensity += (preset.rimIntensity - rimRef.current.intensity) * alpha;
     }
     if (treeLightRef.current) {
+      settled = treeLightRef.current.intensity === preset.treeLightIntensity && settled;
       treeLightRef.current.intensity += (preset.treeLightIntensity - treeLightRef.current.intensity) * alpha;
     }
     if (usagiLightRef.current) {
       usagiLightRef.current.intensity += (preset.usagiFillIntensity - usagiLightRef.current.intensity) * alpha;
+      settled = usagiLightRef.current.intensity === preset.usagiFillIntensity && settled;
     }
     if (grassMatRef.current) {
+      settled = grassMatRef.current.color.equals(targetColors.grassTint) && settled;
       grassMatRef.current.color.lerp(targetColors.grassTint, alpha);
     }
+    // 이번 프레임 보간 뒤에도 직전 값과 완전히 같아졌다면(= float 정밀도상 목표에 도달) 다음 프레임부터 쉰다.
+    if (settled) settledFor.current = timeOfDay;
   });
 
   const initial = GACHA_COLORS[timeOfDay];
@@ -231,6 +255,7 @@ function DayNightLighting() {
 
   return (
     <>
+      <color attach="background" args={[initial.fog]} />
       <fogExp2 attach="fog" args={[initial.fog, initial.fogDensity]} />
       <hemisphereLight ref={hemiRef} args={[initial.hemiSky, initial.hemiGround, initial.hemiIntensity]} />
 
@@ -316,6 +341,7 @@ function DecorativeGifts() {
   );
 }
 
+const INTRO_PULLBACK_SECONDS = 2.2;
 const CRANK_ZOOM_IN_SECONDS = 0.78;
 const CRANK_PAW_HIDE_SECONDS = 0.18;
 const CRANK_ZOOM_OUT_SECONDS = 0.68;
@@ -324,13 +350,33 @@ function easeInOutCubic(t: number): number {
   return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 }
 
+function easeOutCubic(t: number): number {
+  return 1 - Math.pow(1 - t, 3);
+}
+
 function GachaControls() {
   const controlsRef = useRef<OrbitControlsImpl>(null);
   const phase = useGachaStore((state) => state.phase);
+  const introDone = useGachaStore((state) => state.introDone);
   const setCrankZoomReady = useGachaStore((state) => state.setCrankZoomReady);
   const finishCrankZoomOut = useGachaStore((state) => state.finishCrankZoomOut);
   const camera = useThree((state) => state.camera);
+  const gl = useThree((state) => state.gl);
   const viewSize = useThree((state) => state.size);
+
+  // 처음 진입 시 기본 카메라 위치에서 제한된 최대 거리(maxDistance)까지 부드럽게 뒤로 빠지는 오프닝 연출
+  const introCam = useRef({
+    active: true,
+    warmupFrames: 2,
+    t: 0,
+    startPosition: new Vector3(...GACHA_CAMERA.position),
+    target: new Vector3(...GACHA_CAMERA.target),
+    endPosition: new Vector3(...GACHA_CAMERA.position)
+      .sub(new Vector3(...GACHA_CAMERA.target))
+      .normalize()
+      .multiplyScalar(GACHA_CAMERA.maxDistance)
+      .add(new Vector3(...GACHA_CAMERA.target)),
+  });
 
   // CRANKING 진입 시 사용자의 현재 구도를 저장해 두고, 끝나면 그 구도로 되돌린다.
   const crankCam = useRef({
@@ -344,22 +390,62 @@ function GachaControls() {
     fromTarget: new Vector3(),
     dialPosition: new Vector3(),
     closePosition: new Vector3(),
+    frontOffset: new Vector3(),
+    sideOffset: new Vector3(),
   });
 
   useEffect(() => {
     usagiGrabState.controls = controlsRef.current;
+    const cancelIntro = () => {
+      introCam.current.active = false;
+    };
+    const dom = gl.domElement;
+    dom.addEventListener("pointerdown", cancelIntro, { passive: true });
+    dom.addEventListener("wheel", cancelIntro, { passive: true });
     return () => {
       usagiGrabState.controls = null;
+      dom.removeEventListener("pointerdown", cancelIntro);
+      dom.removeEventListener("wheel", cancelIntro);
     };
-  }, []);
+  }, [gl]);
 
   // 우사기를 누르거나 잡고 있는 동안, 그리고 다이얼 클로즈업(CRANKING)·복귀 중에는 카메라 회전을 잠근다.
   useFrame((_, rawDelta) => {
     const controls = controlsRef.current;
     if (!controls) return;
     const dt = Math.min(rawDelta, MAX_FRAME_SECONDS);
+    const intro = introCam.current;
     const cam = crankCam.current;
     const cranking = phase === "CRANKING";
+
+    if (intro.active) {
+      if (cranking || phase === "OPENING" || usagiGrabState.orbitLocked) {
+        intro.active = false;
+      } else if (!introDone) {
+        camera.position.copy(intro.startPosition);
+        controls.target.copy(intro.target);
+        camera.lookAt(controls.target);
+        return;
+      } else {
+        if (intro.warmupFrames > 0) {
+          intro.warmupFrames -= 1;
+          camera.position.copy(intro.startPosition);
+          controls.target.copy(intro.target);
+          camera.lookAt(controls.target);
+          return;
+        }
+        intro.t = Math.min(1, intro.t + dt / INTRO_PULLBACK_SECONDS);
+        const e = easeOutCubic(intro.t);
+        camera.position.lerpVectors(intro.startPosition, intro.endPosition, e);
+        controls.target.copy(intro.target);
+        camera.lookAt(controls.target);
+        if (intro.t >= 1) {
+          intro.active = false;
+          controls.update();
+        }
+        return;
+      }
+    }
 
     if (cranking && !cam.active) {
       cam.active = true;
@@ -391,8 +477,8 @@ function GachaControls() {
         const distance = aspect < 0.8 ? 1.62 : aspect < 1.2 ? 1.42 : 1.26;
         cam.closePosition
           .copy(cam.dialPosition)
-          .add(new Vector3(nx, 0, nz).multiplyScalar(distance))
-          .add(new Vector3(nz, 0, -nx).multiplyScalar(0.1));
+          .add(cam.frontOffset.set(nx, 0, nz).multiplyScalar(distance))
+          .add(cam.sideOffset.set(nz, 0, -nx).multiplyScalar(0.1));
         cam.closePosition.y += 0.07;
 
         cam.t = Math.min(1, cam.t + dt / CRANK_ZOOM_IN_SECONDS);
@@ -483,7 +569,7 @@ export default function GachaScene() {
         </Suspense>
       </ModelErrorBoundary>
       <SakuraPetals />
-      <Suspense fallback={null}>{BLOOM_ENABLED && <GachaBloom />}</Suspense>
+      {BLOOM_ENABLED && <GachaBloom />}
     </Canvas>
   );
 }

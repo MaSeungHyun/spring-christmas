@@ -3,6 +3,7 @@ import "@/grok/grok.css";
 import GachaScene from "@/grok/scene/GachaScene";
 import { useGachaStore } from "@/grok/stores/useGachaStore";
 import GachaHud from "@/grok/ui/GachaHud";
+import GachaIntroOverlay from "@/grok/ui/GachaIntroOverlay";
 import GiftRevealModal from "@/grok/ui/GiftRevealModal";
 import { unlockGachaAudio } from "@/grok/utils/gachaAudio";
 import { useBackgroundMusic } from "@/hooks/useBackgroundMusic";
@@ -29,6 +30,7 @@ export default function GrokGachaPage() {
       <GachaScene />
       <GachaHud />
       <GiftRevealModal />
+      <GachaIntroOverlay />
     </main>
   );
 }

@@ -134,6 +134,8 @@ export default function GachaSky() {
   const ridgeFarMatRef = useRef<MeshBasicMaterial>(null);
   const bokehRefs = useRef<Array<Group | null>>([]);
   const bokehMatsRef = useRef<Array<MeshStandardMaterial | null>>([]);
+  // 하늘·산 색 전환이 수렴하면 색 보간만 건너뛴다(별 반짝임·보케 움직임은 계속 갱신).
+  const settledFor = useRef<string | null>(null);
 
   const initial = GACHA_COLORS[timeOfDay];
 
@@ -220,6 +222,23 @@ export default function GachaSky() {
     const preset = GACHA_COLORS[timeOfDay];
     const t = state.clock.elapsedTime;
 
+    if (settledFor.current !== timeOfDay) {
+      const u = skyMaterial.uniforms;
+      const near = ridgeNearMatRef.current;
+      const midRidge = ridgeMidMatRef.current;
+      const farRidge = ridgeFarMatRef.current;
+      const settled =
+        (u.uZenith.value as Color).equals(targets.zenith) &&
+        (u.uMid.value as Color).equals(targets.mid) &&
+        (u.uHorizon.value as Color).equals(targets.horizon) &&
+        (u.uGlow.value as Color).equals(targets.glow) &&
+        (u.uFog.value as Color).equals(targets.fog) &&
+        (!near || near.color.equals(targets.near)) &&
+        (!midRidge || midRidge.color.equals(targets.midRidge)) &&
+        (!farRidge || farRidge.color.equals(targets.farRidge));
+      if (settled) settledFor.current = timeOfDay;
+    }
+    if (settledFor.current !== timeOfDay) {
     skyMaterial.uniforms.uZenith.value.lerp(targets.zenith, alpha);
     skyMaterial.uniforms.uMid.value.lerp(targets.mid, alpha);
     skyMaterial.uniforms.uHorizon.value.lerp(targets.horizon, alpha);
@@ -229,6 +248,7 @@ export default function GachaSky() {
     if (ridgeNearMatRef.current) ridgeNearMatRef.current.color.lerp(targets.near, alpha);
     if (ridgeMidMatRef.current) ridgeMidMatRef.current.color.lerp(targets.midRidge, alpha);
     if (ridgeFarMatRef.current) ridgeFarMatRef.current.color.lerp(targets.farRidge, alpha);
+    }
 
     if (starMatRef.current) {
       const targetOp = preset.starOpacity * (0.86 + 0.14 * Math.sin(t * 1.1));

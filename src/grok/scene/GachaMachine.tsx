@@ -4,6 +4,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 import type { ThreeEvent } from "@react-three/fiber";
 import { Color, Matrix4, Quaternion, Vector3 } from "three";
 import type { Group, InstancedMesh, Mesh, MeshStandardMaterial, PointLight } from "three";
+import { placeBulbInstances, useBulbInstances } from "@/grok/scene/gachaBulbInstances";
 import { MAX_FRAME_SECONDS } from "@/constants/scene";
 import {
   DOME_CAPSULE_RADIUS,
@@ -27,6 +28,13 @@ const CRANK_FULL_TURN = Math.PI * 2 * 3;
 const CRANK_TICK_STEP = Math.PI / 4;
 /** 다이얼 중심에서 이보다 가까운 포인터는 각도 계산이 튀므로 무시한다(px). */
 const CRANK_MIN_RADIUS_PX = 14;
+
+const BULB_MATERIAL = {
+  color: "#fff1cc",
+  emissive: "#ffcf78",
+  emissiveIntensity: 1,
+  toneMapped: false,
+} as const;
 
 const SIDE_BULB_POSITIONS: ReadonlyArray<readonly [number, number, number]> = [
   [-0.64, 1.24, 0.59],
@@ -68,8 +76,8 @@ export default function GachaMachine() {
   const bottomCapsulesRef = useRef<InstancedMesh>(null);
   const wreathRef = useRef<InstancedMesh>(null);
   const ringGlowRef = useRef<MeshStandardMaterial>(null);
-  const bulbRefs = useRef<Array<MeshStandardMaterial | null>>([]);
-  const sideBulbRefs = useRef<Array<MeshStandardMaterial | null>>([]);
+  const fairyBulbsRef = useRef<InstancedMesh>(null);
+  const sideBulbsRef = useRef<InstancedMesh>(null);
   const frontLightRef = useRef<PointLight>(null);
   const domeLightRef = useRef<PointLight>(null);
   const dialAngleRef = useRef(0);
@@ -195,6 +203,25 @@ export default function GachaMachine() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [camera, gl, crankProjectVec]);
+
+  const fairyBulbs = useBulbInstances(0.036, 10, 8, BULB_MATERIAL, FAIRY_LIGHT_COUNT);
+  const sideBulbs = useBulbInstances(0.028, 8, 8, BULB_MATERIAL, SIDE_BULB_POSITIONS.length);
+  const fairyBulbPositions = useMemo(
+    () =>
+      Array.from({ length: FAIRY_LIGHT_COUNT }, (_, index) => {
+        const angle = (index / FAIRY_LIGHT_COUNT) * Math.PI * 2;
+        return { x: Math.cos(angle) * 0.81, y: 1.39, z: Math.sin(angle) * 0.81 };
+      }),
+    [],
+  );
+  const sideBulbPositions = useMemo(
+    () => SIDE_BULB_POSITIONS.map(([x, y, z]) => ({ x, y, z })),
+    [],
+  );
+  useEffect(() => {
+    placeBulbInstances(fairyBulbsRef.current, fairyBulbPositions);
+    placeBulbInstances(sideBulbsRef.current, sideBulbPositions);
+  }, [fairyBulbs, sideBulbs, fairyBulbPositions, sideBulbPositions]);
 
   const wreathBlossomGeo = useMemo(() => createSakuraBlossomGeometry(0.068), []);
   const machineTextures = useMemo(() => createMachineTextures(), []);
@@ -389,16 +416,20 @@ export default function GachaMachine() {
     }
 
     const glowBase = GACHA_COLORS[timeOfDay].lampGlow * (1 + prox * 0.38);
-    bulbRefs.current.forEach((mat, index) => {
-      if (!mat) return;
-      const wave = 0.76 + 0.24 * Math.sin(t * 3.1 + index * 0.85);
-      mat.emissiveIntensity = glowBase * (isTurning ? 1.2 : 1) * wave;
-    });
-    sideBulbRefs.current.forEach((mat, index) => {
-      if (!mat) return;
-      const wave = 0.76 + 0.24 * Math.sin(t * 2.8 + index * 1.1 + 0.5);
-      mat.emissiveIntensity = glowBase * wave;
-    });
+    // 기존과 동일: emissiveIntensity = glowBase * wave. 기본 발광은 재질에, wave는 인스턴스 속성에 넣는다.
+    const fairyBase = glowBase * (isTurning ? 1.2 : 1);
+    if (fairyBulbs.material.emissiveIntensity !== fairyBase) fairyBulbs.material.emissiveIntensity = fairyBase;
+    if (sideBulbs.material.emissiveIntensity !== glowBase) sideBulbs.material.emissiveIntensity = glowBase;
+    const fairyPulse = fairyBulbs.pulse.array as Float32Array;
+    for (let index = 0; index < FAIRY_LIGHT_COUNT; index += 1) {
+      fairyPulse[index] = 0.76 + 0.24 * Math.sin(t * 3.1 + index * 0.85);
+    }
+    fairyBulbs.pulse.needsUpdate = true;
+    const sidePulse = sideBulbs.pulse.array as Float32Array;
+    for (let index = 0; index < SIDE_BULB_POSITIONS.length; index += 1) {
+      sidePulse[index] = 0.76 + 0.24 * Math.sin(t * 2.8 + index * 1.1 + 0.5);
+    }
+    sideBulbs.pulse.needsUpdate = true;
 
     const topMesh = topCapsulesRef.current;
     const bottomMesh = bottomCapsulesRef.current;
@@ -500,41 +531,18 @@ export default function GachaMachine() {
       </mesh>
 
       {/* 유리 돔 하단 전구 띠 */}
-      {Array.from({ length: FAIRY_LIGHT_COUNT }, (_, index) => {
-        const angle = (index / FAIRY_LIGHT_COUNT) * Math.PI * 2;
-        const x = Math.cos(angle) * 0.81;
-        const z = Math.sin(angle) * 0.81;
-        return (
-          <mesh key={index} position={[x, 1.39, z]}>
-            <sphereGeometry args={[0.036, 10, 8]} />
-            <meshStandardMaterial
-              ref={(mat) => {
-                bulbRefs.current[index] = mat;
-              }}
-              color="#fff1cc"
-              emissive="#ffcf78"
-              emissiveIntensity={GACHA_COLORS[timeOfDay].lampGlow}
-              toneMapped={false}
-            />
-          </mesh>
-        );
-      })}
+      <instancedMesh
+        ref={fairyBulbsRef}
+        args={[fairyBulbs.geometry, fairyBulbs.material, FAIRY_LIGHT_COUNT]}
+        frustumCulled={false}
+      />
 
       {/* 본체 모서리를 따라 흐르는 따뜻한 마이크로 전구 */}
-      {SIDE_BULB_POSITIONS.map((pos, index) => (
-        <mesh key={index} position={pos}>
-          <sphereGeometry args={[0.028, 8, 8]} />
-          <meshStandardMaterial
-            ref={(mat) => {
-              sideBulbRefs.current[index] = mat;
-            }}
-            color="#fff1cc"
-            emissive="#ffcf78"
-            emissiveIntensity={GACHA_COLORS[timeOfDay].lampGlow}
-            toneMapped={false}
-          />
-        </mesh>
-      ))}
+      <instancedMesh
+        ref={sideBulbsRef}
+        args={[sideBulbs.geometry, sideBulbs.material, SIDE_BULB_POSITIONS.length]}
+        frustumCulled={false}
+      />
 
       {/* 미니 벚꽃 리스 & 레드 리본 (정면 상단 우측) */}
       <group position={[0.31, 0.88, 0.635]}>

@@ -1,24 +1,21 @@
 import { useEffect, useRef } from "react";
 import type { PointerEvent } from "react";
 import { useGachaStore } from "@/grok/stores/useGachaStore";
-import { IS_TOUCH_DEVICE } from "@/lib/device";
 import { playUsagiJumpSound } from "@/grok/utils/gachaAudio";
+import { IS_TOUCH_DEVICE } from "@/lib/device";
 import { player, pressJump, setMoveInput } from "@/lib/player";
 import { cn } from "@/lib/style";
 import { useMusicStore } from "@/stores/useMusicStore";
 
-const JOYSTICK_TRAVEL = 42;
+const JOYSTICK_TRAVEL = 60;
 const JOYSTICK_DEAD_ZONE = 0.12;
 
-/** 컨셉 목업에 맞춘 미니멀 글래스모피즘 야간 HUD와 게임보이 A/B 스타일 컨트롤. */
+/** 컨셉 목업에 맞춘 미니멀 글래스모피즘 야간 HUD와 모바일 엄지 최적화 컨트롤. */
 export default function GachaHud() {
   const phase = useGachaStore((state) => state.phase);
   const timeOfDay = useGachaStore((state) => state.timeOfDay);
   const sfxOn = useGachaStore((state) => state.sfxOn);
-  const nearMachine = useGachaStore((state) => state.nearMachine);
-  const startTurn = useGachaStore((state) => state.startTurn);
   const cancelCrank = useGachaStore((state) => state.cancelCrank);
-  const startOpen = useGachaStore((state) => state.startOpen);
   const toggleTimeOfDay = useGachaStore((state) => state.toggleTimeOfDay);
   const toggleSfx = useGachaStore((state) => state.toggleSfx);
 
@@ -35,19 +32,11 @@ export default function GachaHud() {
   };
 
   const cranking = phase === "CRANKING";
-  const canInteract = phase === "IDLE" || phase === "DROPPING";
-  const highlightInteract = phase === "DROPPING" || (phase === "IDLE" && nearMachine);
-
-  const handleInteract = () => {
-    if (phase === "DROPPING") startOpen();
-    else if (phase === "IDLE") startTurn();
-  };
 
   return (
     <div className="pointer-events-none absolute inset-0 flex flex-col justify-between p-safe">
       {/* 상단 우측 미니멀 글래스 아이콘 필 */}
       <header className="relative flex w-full items-start justify-end">
-
         <div className="relative flex flex-col items-end gap-2">
           <div className="grok-pill pointer-events-auto flex items-center gap-1 rounded-full p-1">
             <button
@@ -88,11 +77,11 @@ export default function GachaHud() {
         </div>
       )}
 
-      {/* 하단 좌측 원형 글래스 조이스틱 · 우측 대각선 게임보이 A/B 버튼 */}
+      {/* 하단 좌측 원형 글래스 조이스틱 · 우측 모바일 엄지 최적화 원형 점프 버튼 */}
       <footer
         aria-hidden={cranking}
         className={cn(
-          "flex w-full items-end justify-between gap-4 pb-1 transition-opacity duration-300",
+          "flex w-full items-end justify-between gap-6 px-7 pb-8 transition-opacity duration-300 sm:px-9 sm:pb-9",
           cranking && "pointer-events-none invisible opacity-0",
         )}
       >
@@ -106,21 +95,7 @@ export default function GachaHud() {
           )}
         </div>
 
-        <div className="flex items-end gap-4 pb-1 pr-1">
-          <button
-            type="button"
-            disabled={!canInteract}
-            onClick={handleInteract}
-            aria-label={phase === "DROPPING" ? "캡슐 열기" : "가챠 상호작용"}
-            className={cn(
-              "grok-btn-interact pointer-events-auto mb-5 flex h-28 w-20 flex-col items-center justify-center gap-1.5 rounded-full text-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-brand-primary sm:h-30 sm:w-22",
-              highlightInteract && "grok-btn-interact-ready",
-            )}
-          >
-            <SparkleIcon />
-            <span>{phase === "DROPPING" ? "열기" : "상호작용"}</span>
-          </button>
-
+        <div className="mb-5 flex items-center justify-center sm:mb-6">
           <button
             type="button"
             aria-label="점프"
@@ -134,7 +109,7 @@ export default function GachaHud() {
                 pressJump();
               }
             }}
-            className="grok-btn-jump pointer-events-auto flex h-24 w-18 touch-none flex-col items-center justify-center gap-1 rounded-full text-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-brand-primary sm:h-26 sm:w-20"
+            className="grok-btn-jump pointer-events-auto flex size-24 touch-none flex-col items-center justify-center gap-1 rounded-full text-base font-semibold outline-none focus-visible:ring-2 focus-visible:ring-brand-primary sm:size-26"
           >
             <JumpHopIcon />
             <span>점프</span>
@@ -184,7 +159,7 @@ function GlassJoystick() {
     <div
       role="application"
       aria-label="끌어서 캐릭터 움직이기"
-      className="grok-joystick pointer-events-auto flex size-32 touch-none items-center justify-center rounded-full"
+      className="grok-joystick pointer-events-auto flex size-44 touch-none items-center justify-center rounded-full"
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onLostPointerCapture={handleLostCapture}
@@ -202,11 +177,10 @@ function GlassJoystick() {
       <span className="pointer-events-none absolute right-2.5 rotate-90 text-xs text-text-primary/55" aria-hidden="true">
         ⌃
       </span>
-      <div ref={knobRef} className="grok-joystick-knob size-14 rounded-full" />
+      <div ref={knobRef} className="grok-joystick-knob size-20 rounded-full" />
     </div>
   );
 }
-
 
 function SpeakerOnIcon() {
   return (
@@ -252,18 +226,9 @@ function MoonIcon() {
   );
 }
 
-function SparkleIcon() {
-  return (
-    <svg className="size-8" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-      <path d="M12 2.5L14.1 8.4L20 10.5L14.1 12.6L12 18.5L9.9 12.6L4 10.5L9.9 8.4L12 2.5Z" fill="#fff6d6" />
-      <path d="M18.5 14L19.4 16.6L22 17.5L19.4 18.4L18.5 21L17.6 18.4L15 17.5L17.6 16.6L18.5 14Z" fill="#ffe5a3" />
-    </svg>
-  );
-}
-
 function JumpHopIcon() {
   return (
-    <svg className="size-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg className="size-7 sm:size-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M12 4.5l5.5 5.5H14v5h-4v-5H6.5L12 4.5Z" fill="currentColor" fillOpacity="0.16" />
       <path d="M8.5 19h7" />
     </svg>
