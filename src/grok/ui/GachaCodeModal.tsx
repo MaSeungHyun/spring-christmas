@@ -66,11 +66,7 @@ export default function GachaCodeModal() {
                         함께해 주셔서 고마워요!
                       </>
                     )
-                : (
-                      <>
-                        전달받은 코드를 입력하면 뽑기 기회가 1회 추가돼요.
-                      </>
-                    )}
+                : "개발자에게 애교를 부려 쿠폰번호를 입력하세요"}
             </Dialog.Description>
           </div>
 
