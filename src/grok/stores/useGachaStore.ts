@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { resetInput } from "@/lib/player";
 import {
   GACHA_DEV_RESET_CODE,
   GACHA_INITIAL_CHANCES,
@@ -24,6 +25,8 @@ import {
 } from "@/grok/utils/gachaAudio";
 
 export type GachaManagerTab = "add" | "collection" | null;
+/** 로컬스토리지 저장용 가챠 진행 상태 (0: 그냥, 1: 뽑은 상태, 2: 연 상태). */
+export type GachaStage = 0 | 1 | 2;
 
 interface PersistedGachaData {
   customGifts: GachaGift[];
@@ -33,6 +36,10 @@ interface PersistedGachaData {
   /** 지금까지 성공한 초기화 횟수(0, 1, 2). 각 회차는 GACHA_REFILL_CODES[resetCount] 코드만 받는다. */
   resetCount: number;
   drawnCount: number;
+  /** 0: 그냥, 1: 뽑은 상태(아직 안 연 캡슐 있음), 2: 연 상태(보관함에 쿠폰 있음). */
+  gachaStage: GachaStage;
+  /** gachaStage === 1일 때 확률로 뽑아둔 캡슐 선물(새로고침 후에도 그대로 열 수 있게 보존). */
+  pendingGift: GachaGift | null;
 }
 
 export interface GachaCodeResult {
@@ -64,6 +71,8 @@ interface GachaState {
   resetCount: number;
   /** 지금까지 완료한 뽑기 횟수. */
   drawnCount: number;
+  gachaStage: GachaStage;
+  pendingGift: GachaGift | null;
   codeModalOpen: boolean;
   openCodeModal: () => void;
   closeCodeModal: () => void;
@@ -118,6 +127,8 @@ const EMPTY_PERSISTED: PersistedGachaData = {
   usedCodes: [],
   resetCount: 0,
   drawnCount: 0,
+  gachaStage: 0,
+  pendingGift: null,
 };
 
 function loadPersistedData(): PersistedGachaData {
@@ -127,7 +138,7 @@ function loadPersistedData(): PersistedGachaData {
     if (!raw) return { ...EMPTY_PERSISTED };
     // 이전 저장 형태({ customGifts, collection })도 그대로 읽어 기회 관련 값은 기본값으로 채운다.
     const parsed = JSON.parse(raw) as Partial<PersistedGachaData>;
-    const collection = Array.isArray(parsed.collection) ? parsed.collection : [];
+    const collection = Array.isArray(parsed.collection) ? parsed.collection.slice(0, 1) : [];
     const usedCodes = Array.isArray(parsed.usedCodes)
       ? Array.from(
           new Set(
@@ -148,6 +159,20 @@ function loadPersistedData(): PersistedGachaData {
       typeof parsed.remainingChances === "number" && Number.isFinite(parsed.remainingChances)
         ? Math.min(maxChances, Math.max(0, Math.floor(parsed.remainingChances)))
         : GACHA_INITIAL_CHANCES;
+    const pendingGift =
+      parsed.pendingGift && typeof parsed.pendingGift === "object" && typeof parsed.pendingGift.id === "string"
+        ? parsed.pendingGift
+        : null;
+    let gachaStage: GachaStage =
+      parsed.gachaStage === 0 || parsed.gachaStage === 1 || parsed.gachaStage === 2
+        ? parsed.gachaStage
+        : collection.length > 0
+          ? 2
+          : 0;
+    // 뽑은 상태(1)인데 저장된 캡슐 선물이 없으면 안전하게 복원한다.
+    if (gachaStage === 1 && !pendingGift) {
+      gachaStage = collection.length > 0 ? 2 : 0;
+    }
     return {
       customGifts: Array.isArray(parsed.customGifts) ? parsed.customGifts : [],
       collection,
@@ -158,6 +183,8 @@ function loadPersistedData(): PersistedGachaData {
         typeof parsed.drawnCount === "number" && Number.isFinite(parsed.drawnCount)
           ? Math.max(0, Math.floor(parsed.drawnCount))
           : collection.length,
+      gachaStage,
+      pendingGift: gachaStage === 1 ? pendingGift : null,
     };
   } catch {
     return { ...EMPTY_PERSISTED };
@@ -181,6 +208,8 @@ function snapshotPersisted(state: PersistedGachaData): PersistedGachaData {
     usedCodes: state.usedCodes,
     resetCount: state.resetCount,
     drawnCount: state.drawnCount,
+    gachaStage: state.gachaStage,
+    pendingGift: state.pendingGift,
   };
 }
 
@@ -198,10 +227,10 @@ function createId(prefix: string): string {
 const initialData = loadPersistedData();
 
 export const useGachaStore = create<GachaState>((set, get) => ({
-  phase: "IDLE",
+  phase: initialData.gachaStage === 1 && initialData.pendingGift ? "DROPPING" : "IDLE",
   timeOfDay: "day",
   sfxOn: true,
-  activeGift: null,
+  activeGift: initialData.gachaStage === 1 ? initialData.pendingGift : null,
   customGifts: initialData.customGifts,
   collection: initialData.collection,
   managerTab: null,
@@ -209,6 +238,8 @@ export const useGachaStore = create<GachaState>((set, get) => ({
   usedCodes: initialData.usedCodes,
   resetCount: initialData.resetCount,
   drawnCount: initialData.drawnCount,
+  gachaStage: initialData.gachaStage,
+  pendingGift: initialData.pendingGift,
   codeModalOpen: false,
   lastInsertAt: 0,
   usagiTapAt: 0,
@@ -239,6 +270,7 @@ export const useGachaStore = create<GachaState>((set, get) => ({
       set({ codeModalOpen: true, managerTab: null });
       return;
     }
+    resetInput();
     unlockGachaAudio();
     clearPhaseTimer();
     const chosen = pickGift();
@@ -260,7 +292,9 @@ export const useGachaStore = create<GachaState>((set, get) => ({
     // 손잡이를 끝까지 돌려 뽑기가 확정된 이 시점에만 기회를 1회 차감한다(CRANKING 중 취소하면 차감되지 않음).
     const remainingChances = Math.max(0, state.remainingChances - 1);
     const drawnCount = state.drawnCount + 1;
-    savePersistedData({ ...snapshotPersisted(state), remainingChances, drawnCount });
+    const gachaStage: GachaStage = 1;
+    const pendingGift = state.activeGift;
+    savePersistedData({ ...snapshotPersisted(state), remainingChances, drawnCount, gachaStage, pendingGift });
     set({
       phase: "TURNING",
       crankAngle: Math.PI * 6,
@@ -268,6 +302,8 @@ export const useGachaStore = create<GachaState>((set, get) => ({
       crankZoomingOut: true,
       remainingChances,
       drawnCount,
+      gachaStage,
+      pendingGift,
     });
   },
 
@@ -289,6 +325,7 @@ export const useGachaStore = create<GachaState>((set, get) => ({
   startOpen: () => {
     const state = get();
     if (state.phase !== "DROPPING" || !state.activeGift) return;
+    resetInput();
     unlockGachaAudio();
     clearPhaseTimer();
     playOpeningSuspenseSound(state.sfxOn);
@@ -302,10 +339,11 @@ export const useGachaStore = create<GachaState>((set, get) => ({
         gift: current.activeGift,
         drawnAt: new Date().toISOString(),
       };
-      const nextCollection = [entry, ...current.collection];
-      savePersistedData({ ...snapshotPersisted(current), collection: nextCollection });
+      const nextCollection = [entry];
+      const gachaStage: GachaStage = 2;
+      savePersistedData({ ...snapshotPersisted(current), collection: nextCollection, gachaStage, pendingGift: null });
       playRevealFanfareSound(current.sfxOn);
-      set({ phase: "REVEAL", collection: nextCollection });
+      set({ phase: "REVEAL", collection: nextCollection, gachaStage, pendingGift: null });
       phaseTimer = null;
     }, GACHA_TIMING.openingMs);
   },
@@ -380,6 +418,8 @@ export const useGachaStore = create<GachaState>((set, get) => ({
         usedCodes: [],
         resetCount: 0,
         drawnCount: 0,
+        gachaStage: 0,
+        pendingGift: null,
       };
       savePersistedData(fresh);
       playGiftInsertSound(state.sfxOn);

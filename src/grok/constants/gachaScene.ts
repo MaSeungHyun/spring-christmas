@@ -29,15 +29,6 @@ export const GACHA_COLLIDERS = {
   tree: { x: -2.15, z: -1.65, radius: 1.2 },
 } as const;
 
-export const GACHA_CAMERA = {
-  fov: 42,
-  position: [-0.08, 1.76, 7.15] as const,
-  target: [-0.08, 1.24, -0.35] as const,
-  minDistance: 3.2,
-  maxDistance: 11.5,
-  maxPolarAngle: Math.PI / 2 - 0.05,
-} as const;
-
 export const GACHA_LAYOUT = {
   // 컨셉 영상 구도 그대로: 왼쪽 벚꽃 크리스마스 트리 · 중앙 우사기(+캡슐) · 오른쪽 가챠 머신
   machine: [1.32, getGroundHeight(1.32, -0.15), -0.15] as const,
@@ -49,6 +40,19 @@ export const GACHA_LAYOUT = {
   capsuleRest: [0.22, getGroundHeight(0.22, 0.85) + 0.27, 0.85] as const,
   capsuleOpen: [0.16, 1.18, 1.12] as const,
   meadowRadius: 34,
+} as const;
+
+/** 우사기 발밑 기준 카메라 추적 타겟 높이 오프셋. */
+export const GACHA_FOLLOW_TARGET_HEIGHT = 0.65;
+
+export const GACHA_CAMERA = {
+  fov: 42,
+  // 초기부터 우사기 스폰 위치를 타겟으로 삼고, 위쪽에서 약간 내려다보는 하이앵글 구도
+  position: [GACHA_LAYOUT.usagi[0], GACHA_LAYOUT.usagi[1] + 4.3, GACHA_LAYOUT.usagi[2] + 6.4] as const,
+  target: [GACHA_LAYOUT.usagi[0], GACHA_LAYOUT.usagi[1] + GACHA_FOLLOW_TARGET_HEIGHT, GACHA_LAYOUT.usagi[2]] as const,
+  minDistance: 3.2,
+  maxDistance: 11.5,
+  maxPolarAngle: Math.PI / 2 - 0.05,
 } as const;
 
 /** 머신 로컬 기준 다이얼(흰색 손잡이) 중심 위치. */

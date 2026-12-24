@@ -56,9 +56,27 @@ export default function GachaCodeModal() {
             <Dialog.Description className="text-sm leading-relaxed break-keep text-text-secondary">
               {allUsed
                 ? remainingChances > 0
-                  ? "코드를 모두 사용했어요. 남은 기회로 가챠를 즐겨 주세요!"
-                  : "모든 기회를 사용했어요. 함께해 주셔서 고마워요!"
-                : `${stepLabel}에 해당하는 코드를 입력하면 뽑기 기회가 1회 추가돼요. (남은 코드 입력 가능 횟수: ${codesLeft}회)`}
+                  ? (
+                    <>
+                      코드를 모두 사용했어요.
+                      <br />
+                      남은 기회로 가챠를 즐겨 주세요!
+                    </>
+                  )
+                  : (
+                      <>
+                        모든 기회를 사용했어요.
+                        <br />
+                        함께해 주셔서 고마워요!
+                      </>
+                    )
+                : (
+                      <>
+                        {stepLabel}에 해당하는 코드를 입력하면 뽑기 기회가 1회 추가돼요.
+                        <br />
+                        (남은 코드 입력 가능 횟수: {codesLeft}회)
+                      </>
+                    )}
             </Dialog.Description>
           </div>
 

@@ -1,15 +1,13 @@
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import type { PointerEvent } from "react";
-import { GACHA_REFILL_CODES } from "@/grok/constants/gachaGifts";
 import { useGachaStore } from "@/grok/stores/useGachaStore";
 import { playUsagiJumpSound } from "@/grok/utils/gachaAudio";
 import { IS_TOUCH_DEVICE } from "@/lib/device";
-import { player, pressJump, setMoveInput } from "@/lib/player";
+import { player, pressJump, resetInput, setMoveInput } from "@/lib/player";
 import { cn } from "@/lib/style";
 import { useMusicStore } from "@/stores/useMusicStore";
 
 const JOYSTICK_DEAD_ZONE = 0.12;
-
 
 /** 컨셉 목업에 맞춘 미니멀 글래스모피즘 야간 HUD와 모바일 엄지 최적화 컨트롤. */
 export default function GachaHud() {
@@ -19,12 +17,8 @@ export default function GachaHud() {
   const cancelCrank = useGachaStore((state) => state.cancelCrank);
   const toggleTimeOfDay = useGachaStore((state) => state.toggleTimeOfDay);
   const toggleSfx = useGachaStore((state) => state.toggleSfx);
-  const remainingChances = useGachaStore((state) => state.remainingChances);
-  const resetCount = useGachaStore((state) => state.resetCount);
-  const openCodeModal = useGachaStore((state) => state.openCodeModal);
-  const codesLeft = resetCount < GACHA_REFILL_CODES.length;
-
-  const allSpent = remainingChances <= 0 && !codesLeft;
+  const openManager = useGachaStore((state) => state.openManager);
+  const couponCount = useGachaStore((state) => (state.collection.length > 0 ? 1 : 0));
 
   const musicOn = useMusicStore((state) => state.musicOn);
   const setMusicOn = useMusicStore((state) => state.setMusicOn);
@@ -39,24 +33,22 @@ export default function GachaHud() {
   };
 
   const cranking = phase === "CRANKING";
+  const controlsLocked = phase !== "IDLE";
 
   return (
     <div className="pointer-events-none absolute inset-0 flex flex-col justify-between p-safe">
-      {/* 상단 우측 미니멀 글래스 아이콘 필 */}
+      {/* 상단 좌측 선물상자 보관함(0/1) · 우측 사운드/낮밤 토글 */}
       <header className="relative flex w-full items-start justify-between gap-2">
-        {/* 남은 뽑기 기회 + 초기화(코드 입력) */}
-        <div className="grok-pill pointer-events-auto flex items-center gap-1 rounded-full p-1 pl-3.5 text-sm text-text-primary">
-          <span className="whitespace-nowrap py-1.5">
-            {allSpent ? "모든 기회를 사용했어요" : `남은 기회 ${remainingChances}회`}
-          </span>
-          <button
-            type="button"
-            onClick={openCodeModal}
-            className="rounded-full px-3 py-1.5 text-xs font-semibold text-brand-primary outline-none transition-opacity hover:opacity-90 active:scale-95 focus-visible:ring-2 focus-visible:ring-brand-primary"
-          >
-            초기화
-          </button>
-        </div>
+        <button
+          type="button"
+          aria-label={`쿠폰 보관함 열기 (보유 ${couponCount}개)`}
+          onClick={() => openManager("collection")}
+          className="grok-pill pointer-events-auto flex items-center gap-2 rounded-full px-3.5 py-2 text-sm font-semibold text-text-primary outline-none transition-opacity hover:opacity-90 active:scale-95 focus-visible:ring-2 focus-visible:ring-brand-primary"
+        >
+          <GiftBoxIcon />
+          <span className="tabular-nums">{couponCount}</span>
+        </button>
+
         <div className="relative flex flex-col items-end gap-2">
           <div className="grok-pill pointer-events-auto flex items-center gap-1 rounded-full p-1">
             <button
@@ -107,7 +99,7 @@ export default function GachaHud() {
       >
         <div className="flex flex-col items-start gap-2">
           {IS_TOUCH_DEVICE ? (
-            <GlassJoystick />
+            <GlassJoystick disabled={controlsLocked} />
           ) : (
             <p className="grok-pill rounded-full px-3.5 py-1.5 text-xs text-text-secondary">
               WASD 이동 · Space 점프 · 다이얼 클릭
@@ -145,14 +137,47 @@ export default function GachaHud() {
 }
 
 /** 반투명 글래스 링 & 펄리 핑크 엄지 손잡이를 갖춘 원형 조이스틱. */
-function GlassJoystick() {
+function GlassJoystick({ disabled }: { disabled: boolean }) {
+  const padRef = useRef<HTMLDivElement>(null);
   const knobRef = useRef<HTMLDivElement>(null);
   const pointerRef = useRef<number | null>(null);
-  useEffect(() => () => setMoveInput(0, 0), []);
 
-  const moveKnob = (x: number, y: number) => {
+  const moveKnob = useCallback((x: number, y: number) => {
     if (knobRef.current) knobRef.current.style.transform = `translate(${x}px, ${y}px)`;
-  };
+  }, []);
+
+  const releaseJoystick = useCallback(() => {
+    const activeId = pointerRef.current;
+    pointerRef.current = null;
+    if (activeId !== null && padRef.current?.hasPointerCapture(activeId)) {
+      try {
+        padRef.current.releasePointerCapture(activeId);
+      } catch {
+        // 이미 해제된 포인터는 무시한다.
+      }
+    }
+    moveKnob(0, 0);
+    resetInput();
+  }, [moveKnob]);
+
+  useEffect(() => {
+    if (disabled) releaseJoystick();
+  }, [disabled, releaseJoystick]);
+
+  useEffect(() => {
+    const onBlur = () => releaseJoystick();
+    const onVisibility = () => {
+      if (document.hidden) releaseJoystick();
+    };
+    window.addEventListener("blur", onBlur);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.removeEventListener("blur", onBlur);
+      document.removeEventListener("visibilitychange", onVisibility);
+      releaseJoystick();
+    };
+  }, [releaseJoystick]);
+
   const steer = (event: PointerEvent<HTMLDivElement>) => {
     const box = event.currentTarget.getBoundingClientRect();
     const travel = box.width * 0.31;
@@ -166,36 +191,33 @@ function GlassJoystick() {
   };
   const handlePointerDown = (event: PointerEvent<HTMLDivElement>) => {
     event.stopPropagation();
-    if (pointerRef.current !== null) return;
+    if (disabled || pointerRef.current !== null) return;
     pointerRef.current = event.pointerId;
     event.currentTarget.setPointerCapture(event.pointerId);
     steer(event);
   };
   const handlePointerMove = (event: PointerEvent<HTMLDivElement>) => {
     event.stopPropagation();
+    if (disabled) return;
     if (event.pointerId === pointerRef.current) steer(event);
   };
-  const handlePointerUp = (event: PointerEvent<HTMLDivElement>) => {
-    event.stopPropagation();
-  };
-  const handleLostCapture = (event: PointerEvent<HTMLDivElement>) => {
+  const handlePointerEnd = (event: PointerEvent<HTMLDivElement>) => {
     event.stopPropagation();
     if (event.pointerId !== pointerRef.current) return;
-    pointerRef.current = null;
-    moveKnob(0, 0);
-    setMoveInput(0, 0);
+    releaseJoystick();
   };
 
   return (
     <div
+      ref={padRef}
       role="application"
       aria-label="끌어서 캐릭터 움직이기"
       className="grok-joystick pointer-events-auto flex size-32 touch-none items-center justify-center rounded-full sm:size-36"
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
-      onPointerUp={handlePointerUp}
-      onPointerCancel={handlePointerUp}
-      onLostPointerCapture={handleLostCapture}
+      onPointerUp={handlePointerEnd}
+      onPointerCancel={handlePointerEnd}
+      onLostPointerCapture={handlePointerEnd}
     >
       <span className="grok-joystick-ring" aria-hidden="true" />
       <span className="pointer-events-none absolute top-2 text-xs text-text-primary/55" aria-hidden="true">
@@ -212,6 +234,18 @@ function GlassJoystick() {
       </span>
       <div ref={knobRef} className="grok-joystick-knob size-14 rounded-full sm:size-16" />
     </div>
+  );
+}
+
+function GiftBoxIcon() {
+  return (
+    <svg className="size-5 text-brand-primary" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="3" y="8" width="18" height="4" rx="1" fill="currentColor" fillOpacity="0.18" />
+      <path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7" />
+      <line x1="12" y1="8" x2="12" y2="21" />
+      <path d="M12 8H8.5a2.25 2.25 0 1 1 0-4.5C10.8 3.5 12 8 12 8Z" />
+      <path d="M12 8h3.5a2.25 2.25 0 1 0 0-4.5C13.2 3.5 12 8 12 8Z" />
+    </svg>
   );
 }
 

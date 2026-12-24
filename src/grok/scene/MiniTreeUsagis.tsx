@@ -525,7 +525,7 @@ function MiniTreeUsagi({ index, rootRef }: { index: number; rootRef: (group: Gro
     cloned.traverse((object) => {
       if (object instanceof Mesh) {
         object.castShadow = true;
-        object.receiveShadow = true;
+        object.receiveShadow = false;
       }
       // 긴 귀는 트리 코스튬과 산타 모자 안에 숨도록 귀 뿌리 본을 아주 작게 줄인다.
       if (object instanceof Bone && /ear/i.test(object.name)) {

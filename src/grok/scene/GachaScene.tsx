@@ -8,6 +8,7 @@ import {
   DoubleSide,
   Float32BufferAttribute,
   Matrix4,
+  PerspectiveCamera,
   Quaternion,
   Vector3,
 } from "three";
@@ -19,6 +20,7 @@ import { MAX_FRAME_SECONDS } from "@/constants/scene";
 import riggedUsagiUrl from "@/grok/assets/usagi_rigged.glb?url";
 import {
   GACHA_CAMERA,
+  GACHA_FOLLOW_TARGET_HEIGHT,
   GACHA_COLORS,
   GACHA_EXPOSURE,
   GACHA_LAYOUT,
@@ -276,6 +278,7 @@ function DayNightLighting() {
         shadow-camera-near={1}
         shadow-camera-far={24}
         shadow-bias={-0.0005}
+        shadow-normalBias={0.04}
       />
       <directionalLight ref={rimRef} position={[-5.4, 4.0, -4.0]} color={initial.rimColor} intensity={initial.rimIntensity} />
 
@@ -343,7 +346,7 @@ function DecorativeGifts() {
   );
 }
 
-const FOLLOW_TARGET_HEIGHT = 0.72;
+const FOLLOW_TARGET_HEIGHT = GACHA_FOLLOW_TARGET_HEIGHT;
 /** 가로(XZ) 추적 속도. 클수록 우사기에 빨리 붙는다. */
 const FOLLOW_RATE_XZ = 6.5;
 /** 세로(Y) 추적 속도. 언덕·들어올림에 카메라가 천천히 반응하도록 낮게 둔다. */
@@ -374,27 +377,47 @@ function GachaControls() {
   const gl = useThree((state) => state.gl);
   const viewSize = useThree((state) => state.size);
 
-  // 처음 진입 시 기본 카메라 위치에서 제한된 최대 거리(maxDistance)까지 부드럽게 뒤로 빠지는 오프닝 연출
+  // 타겟을 우사기 몸통(0.65)에 정확히 고정한 채, 프러스텀을 위로 시프트해 우사기가 화면 아래쪽에 자리 잡게 한다.
+  // 다이얼 클로즈업(CRANKING) 중에는 오프셋을 해제해 손잡이가 화면 중앙에 오도록 맞춘다.
+  useEffect(() => {
+    if (!(camera instanceof PerspectiveCamera)) return;
+    const w = Math.max(1, viewSize.width);
+    const h = Math.max(1, viewSize.height);
+    if (phase === "CRANKING") {
+      camera.clearViewOffset();
+    } else {
+      camera.setViewOffset(w, h, 0, -Math.round(h * 0.15), w, h);
+    }
+    camera.updateProjectionMatrix();
+    return () => {
+      camera.clearViewOffset();
+      camera.updateProjectionMatrix();
+    };
+  }, [camera, phase, viewSize.width, viewSize.height]);
+
+  // 처음 진입 시 위로 팬(pan)된 구도로 시작해 최대 거리(maxDistance)까지 부드럽게 뒤로 빠지는 오프닝 연출
   const introCam = useRef({
     active: true,
     warmupFrames: 2,
     t: 0,
     startPosition: new Vector3(...GACHA_CAMERA.position),
-    target: new Vector3(...GACHA_CAMERA.target),
-    endPosition: new Vector3(...GACHA_CAMERA.position)
-      .sub(new Vector3(...GACHA_CAMERA.target))
-      .normalize()
-      .multiplyScalar(GACHA_CAMERA.maxDistance)
-      .add(new Vector3(...GACHA_CAMERA.target)),
+    startTarget: new Vector3(...GACHA_CAMERA.target),
+    endTarget: new Vector3(...GACHA_CAMERA.target),
+    endPosition: new Vector3(...GACHA_CAMERA.target).add(
+      new Vector3(...GACHA_CAMERA.position)
+        .sub(new Vector3(...GACHA_CAMERA.target))
+        .normalize()
+        .multiplyScalar(GACHA_CAMERA.maxDistance),
+    ),
   });
 
   // 메인 우사기를 부드럽게 추적할 때 쓰는 재사용 벡터(매 프레임 할당 없음)
   const followCam = useRef({
-    desiredTarget: new Vector3(),
+    desiredTarget: new Vector3(...GACHA_CAMERA.target),
     delta: new Vector3(),
     /** 카메라가 따라가고 있는 기준 높이(우사기 발밑 지형 높이를 천천히 추적). */
-    followY: 0,
-    initialized: false,
+    followY: GACHA_CAMERA.target[1],
+    initialized: true,
   });
 
   // CRANKING 진입 시 사용자의 현재 구도를 저장해 두고, 끝나면 그 구도로 되돌린다.
@@ -414,19 +437,40 @@ function GachaControls() {
   });
 
   useEffect(() => {
-    usagiGrabState.controls = controlsRef.current;
+    if (player.position.lengthSq() === 0) {
+      player.position.set(...GACHA_LAYOUT.usagi);
+    }
+    const controls = controlsRef.current;
+    usagiGrabState.controls = controls;
+    camera.position.set(...GACHA_CAMERA.position);
+    if (controls) {
+      controls.target.set(...GACHA_CAMERA.target);
+      controls.enabled = false;
+      controls.update();
+    } else {
+      camera.lookAt(...GACHA_CAMERA.target);
+    }
     const cancelIntro = () => {
+      if (!introCam.current.active) return;
       introCam.current.active = false;
+      const ctrl = controlsRef.current;
+      if (ctrl) {
+        ctrl.enabled = true;
+        ctrl.update();
+        followCam.current.initialized = true;
+        followCam.current.followY = ctrl.target.y;
+      }
     };
     const dom = gl.domElement;
-    dom.addEventListener("pointerdown", cancelIntro, { passive: true });
-    dom.addEventListener("wheel", cancelIntro, { passive: true });
+    // capture 단계에서 먼저 intro를 종료해 OrbitControls의 첫 pointerdown이 현재 카메라 상태 그대로 시작되게 한다.
+    dom.addEventListener("pointerdown", cancelIntro, { passive: true, capture: true });
+    dom.addEventListener("wheel", cancelIntro, { passive: true, capture: true });
     return () => {
       usagiGrabState.controls = null;
-      dom.removeEventListener("pointerdown", cancelIntro);
-      dom.removeEventListener("wheel", cancelIntro);
+      dom.removeEventListener("pointerdown", cancelIntro, { capture: true });
+      dom.removeEventListener("wheel", cancelIntro, { capture: true });
     };
-  }, [gl]);
+  }, [gl, camera]);
 
   // 우사기를 누르거나 잡고 있는 동안, 그리고 다이얼 클로즈업(CRANKING)·복귀 중에는 카메라 회전을 잠근다.
   useFrame((_, rawDelta) => {
@@ -440,27 +484,36 @@ function GachaControls() {
     if (intro.active) {
       if (cranking || phase === "OPENING" || usagiGrabState.orbitLocked || player.moving) {
         intro.active = false;
+        controls.enabled = phase !== "OPENING" && !usagiGrabState.orbitLocked;
+        controls.update();
+        followCam.current.initialized = true;
+        followCam.current.followY = controls.target.y;
       } else if (!introDone) {
+        controls.enabled = false;
         camera.position.copy(intro.startPosition);
-        controls.target.copy(intro.target);
+        controls.target.copy(intro.startTarget);
         camera.lookAt(controls.target);
         return;
       } else {
+        controls.enabled = false;
         if (intro.warmupFrames > 0) {
           intro.warmupFrames -= 1;
           camera.position.copy(intro.startPosition);
-          controls.target.copy(intro.target);
+          controls.target.copy(intro.startTarget);
           camera.lookAt(controls.target);
           return;
         }
         intro.t = Math.min(1, intro.t + dt / INTRO_PULLBACK_SECONDS);
         const e = easeOutCubic(intro.t);
         camera.position.lerpVectors(intro.startPosition, intro.endPosition, e);
-        controls.target.copy(intro.target);
+        controls.target.lerpVectors(intro.startTarget, intro.endTarget, e);
         camera.lookAt(controls.target);
         if (intro.t >= 1) {
           intro.active = false;
+          controls.enabled = true;
           controls.update();
+          followCam.current.initialized = true;
+          followCam.current.followY = controls.target.y;
         }
         return;
       }
@@ -570,7 +623,6 @@ function GachaControls() {
       dampingFactor={IS_TOUCH_DEVICE ? 0.11 : 0.08}
       rotateSpeed={IS_TOUCH_DEVICE ? 0.7 : 1}
       zoomSpeed={IS_TOUCH_DEVICE ? 0.85 : 1}
-      target={[...GACHA_CAMERA.target]}
       minDistance={GACHA_CAMERA.minDistance}
       maxDistance={GACHA_CAMERA.maxDistance}
       maxPolarAngle={GACHA_CAMERA.maxPolarAngle}

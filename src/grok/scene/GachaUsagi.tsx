@@ -230,7 +230,7 @@ export default function GachaUsagi() {
     scene.traverse((object) => {
       if (object instanceof Mesh) {
         object.castShadow = true;
-        object.receiveShadow = true;
+        object.receiveShadow = false;
         if (object.material instanceof MeshStandardMaterial) {
           object.material.roughness = Math.min(object.material.roughness, 0.88);
         }

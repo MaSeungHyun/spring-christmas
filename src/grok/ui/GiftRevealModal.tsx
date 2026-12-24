@@ -81,8 +81,20 @@ export default function GiftRevealModal() {
           {noChances && (
             <p className="text-xs break-keep text-ink/70">
               {codesLeft
-                ? "남은 뽑기 기회를 모두 사용했어요. 전달받은 코드를 입력하면 한 번 더 뽑을 수 있어요."
-                : "모든 뽑기 기회를 사용했어요. 봄의 크리스마스를 함께해 주셔서 고마워요!"}
+                ? (
+                      <>
+                        남은 뽑기 기회를 모두 사용했어요.
+                        <br />
+                        전달받은 코드를 입력하면 한 번 더 뽑을 수 있어요.
+                      </>
+                    )
+                : (
+                    <>
+                      모든 뽑기 기회를 사용했어요.
+                      <br />
+                      봄의 크리스마스를 함께해 주셔서 고마워요!
+                    </>
+                  )}
             </p>
           )}
         </Dialog.Content>
