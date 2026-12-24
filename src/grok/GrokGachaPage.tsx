@@ -6,6 +6,7 @@ import GachaCodeModal from "@/grok/ui/GachaCodeModal";
 import GachaCollectionModal from "@/grok/ui/GachaCollectionModal";
 import GachaHud from "@/grok/ui/GachaHud";
 import GachaIntroOverlay from "@/grok/ui/GachaIntroOverlay";
+import GachaStartOverlay from "@/grok/ui/GachaStartOverlay";
 import GiftRevealModal from "@/grok/ui/GiftRevealModal";
 import { unlockGachaAudio } from "@/grok/utils/gachaAudio";
 import { useBackgroundMusic } from "@/hooks/useBackgroundMusic";
@@ -35,6 +36,7 @@ export default function GrokGachaPage() {
       <GachaCodeModal />
       <GachaCollectionModal />
       <GachaIntroOverlay />
+      <GachaStartOverlay />
     </main>
   );
 }

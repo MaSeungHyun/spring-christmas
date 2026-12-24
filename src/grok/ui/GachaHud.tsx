@@ -22,6 +22,7 @@ export default function GachaHud() {
 
   const musicOn = useMusicStore((state) => state.musicOn);
   const setMusicOn = useMusicStore((state) => state.setMusicOn);
+  const gameStarted = useMusicStore((state) => state.gameStarted);
 
   const soundEnabled = musicOn || sfxOn;
   const isNight = timeOfDay === "night";
@@ -33,7 +34,9 @@ export default function GachaHud() {
   };
 
   const cranking = phase === "CRANKING";
-  const controlsLocked = phase !== "IDLE";
+  // 조이스틱은 CRANKING/OPENING/REVEAL 단계에서만 잠그고, DROPPING/TURNING/IDLE에서는 사용 가능
+  const controlsLocked = phase === "CRANKING" || phase === "OPENING" || phase === "REVEAL";
+  const hudDisabled = !gameStarted;
 
   return (
     <div className="pointer-events-none absolute inset-0 z-20 flex flex-col justify-between p-safe">
@@ -43,14 +46,21 @@ export default function GachaHud() {
           type="button"
           aria-label={`쿠폰 보관함 열기 (보유 ${couponCount}개)`}
           onClick={() => openManager("collection")}
-          className="grok-pill pointer-events-auto flex items-center gap-2 rounded-full px-3.5 py-2 text-sm font-semibold text-text-primary outline-none transition-opacity hover:opacity-90 active:scale-95 focus-visible:ring-2 focus-visible:ring-brand-primary"
+          disabled={hudDisabled}
+          className={cn(
+            "grok-pill flex items-center gap-2 rounded-full px-3.5 py-2 text-sm font-semibold text-text-primary outline-none transition-opacity hover:opacity-90 active:scale-95 focus-visible:ring-2 focus-visible:ring-brand-primary",
+            hudDisabled ? "pointer-events-none opacity-0" : "pointer-events-auto",
+          )}
         >
           <GiftBoxIcon />
           <span className="tabular-nums">{couponCount}</span>
         </button>
 
         <div className="relative flex flex-col items-end gap-2">
-          <div className="grok-pill pointer-events-auto flex items-center gap-1 rounded-full p-1">
+          <div className={cn(
+            "grok-pill flex items-center gap-1 rounded-full p-1",
+            hudDisabled ? "pointer-events-none opacity-0" : "pointer-events-auto",
+          )}>
             <button
               type="button"
               aria-label={soundEnabled ? "소리 끄기" : "소리 켜기"}
@@ -74,7 +84,7 @@ export default function GachaHud() {
       </header>
 
       {/* 다이얼 돌리기(CRANKING) 중 안내 필 + 취소 */}
-      {cranking && (
+      {cranking && !hudDisabled && (
         <div className="pointer-events-none absolute inset-x-0 bottom-6 flex justify-center px-4">
           <div className="grok-pill pointer-events-auto flex items-center gap-3 rounded-full py-1.5 pl-4 pr-1.5 text-sm text-text-primary">
             <span className="whitespace-nowrap">손잡이를 세 바퀴 돌려주세요</span>
@@ -91,15 +101,15 @@ export default function GachaHud() {
 
       {/* 하단 좌측 원형 글래스 조이스틱 · 우측 모바일 엄지 최적화 원형 점프 버튼 */}
       <footer
-        aria-hidden={cranking}
+        aria-hidden={cranking || hudDisabled}
         className={cn(
           "flex w-full items-end justify-between gap-6 px-7 pb-8 transition-opacity duration-300 sm:px-9 sm:pb-9",
-          cranking && "pointer-events-none invisible opacity-0",
+          (cranking || hudDisabled) && "pointer-events-none invisible opacity-0",
         )}
       >
         <div className="flex flex-col items-start gap-2">
           {IS_TOUCH_DEVICE ? (
-            <GlassJoystick disabled={controlsLocked} />
+            <GlassJoystick disabled={controlsLocked || hudDisabled} />
           ) : (
             <p className="grok-pill rounded-full px-3.5 py-1.5 text-xs text-text-secondary">
               WASD 이동 · Space 점프 · 다이얼 클릭
@@ -111,7 +121,9 @@ export default function GachaHud() {
           <button
             type="button"
             aria-label="점프"
+            disabled={hudDisabled}
             onPointerDown={(event) => {
+              if (hudDisabled) return;
               event.stopPropagation();
               if (!player.airborne) playUsagiJumpSound();
               pressJump();
@@ -120,12 +132,16 @@ export default function GachaHud() {
             onPointerUp={(event) => event.stopPropagation()}
             onPointerCancel={(event) => event.stopPropagation()}
             onClick={(event) => {
+              if (hudDisabled) return;
               if (event.detail === 0) {
                 if (!player.airborne) playUsagiJumpSound();
                 pressJump();
               }
             }}
-            className="grok-btn-jump pointer-events-auto flex size-18 touch-none flex-col items-center justify-center gap-0.5 rounded-full text-xs font-semibold outline-none focus-visible:ring-2 focus-visible:ring-brand-primary sm:size-20 sm:text-sm"
+            className={cn(
+              "grok-btn-jump flex size-18 touch-none flex-col items-center justify-center gap-0.5 rounded-full text-xs font-semibold outline-none focus-visible:ring-2 focus-visible:ring-brand-primary sm:size-20 sm:text-sm",
+              hudDisabled ? "pointer-events-none" : "pointer-events-auto",
+            )}
           >
             <JumpHopIcon />
             <span>점프</span>
@@ -141,6 +157,7 @@ function GlassJoystick({ disabled }: { disabled: boolean }) {
   const padRef = useRef<HTMLDivElement>(null);
   const knobRef = useRef<HTMLDivElement>(null);
   const pointerRef = useRef<number | null>(null);
+  const touchIdRef = useRef<number | null>(null);
 
   const moveKnob = useCallback((x: number, y: number) => {
     if (knobRef.current) knobRef.current.style.transform = `translate(${x}px, ${y}px)`;
@@ -165,6 +182,7 @@ function GlassJoystick({ disabled }: { disabled: boolean }) {
 
   const releaseJoystick = useCallback(() => {
     pointerRef.current = null;
+    touchIdRef.current = null;
     moveKnob(0, 0);
     resetInput();
   }, [moveKnob]);
@@ -173,16 +191,72 @@ function GlassJoystick({ disabled }: { disabled: boolean }) {
     if (disabled) releaseJoystick();
   }, [disabled, releaseJoystick]);
 
-  // 조이스틱 영역 밖으로 손가락이 벗어나도 window capture 단계에서 끝까지 추적하고,
-  // 화면 어디서 손을 떼든 즉시 중앙으로 복귀시키며 OrbitControls에 이벤트가 새지 않게 차단한다.
+  // iOS Safari에서 안정적으로 작동하도록 touch 이벤트를 직접 처리한다.
+  // touchstart에서 preventDefault로 브라우저 스크롤과 OrbitControls 간섭을 차단하고,
+  // touch.identifier로 멀티터치 중에도 첫 터치만 정확히 추적한다.
+  useEffect(() => {
+    const pad = padRef.current;
+    if (!pad) return;
+
+    const handleTouchStart = (event: TouchEvent) => {
+      if (disabled || touchIdRef.current !== null) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const touch = event.changedTouches[0];
+      if (!touch) return;
+      touchIdRef.current = touch.identifier;
+      steerAt(touch.clientX, touch.clientY);
+    };
+
+    const handleTouchMove = (event: TouchEvent) => {
+      if (touchIdRef.current === null) return;
+      event.preventDefault();
+      event.stopPropagation();
+      for (let i = 0; i < event.changedTouches.length; i++) {
+        const touch = event.changedTouches[i];
+        if (touch.identifier === touchIdRef.current) {
+          steerAt(touch.clientX, touch.clientY);
+          return;
+        }
+      }
+    };
+
+    const handleTouchEnd = (event: TouchEvent) => {
+      if (touchIdRef.current === null) return;
+      for (let i = 0; i < event.changedTouches.length; i++) {
+        const touch = event.changedTouches[i];
+        if (touch.identifier === touchIdRef.current) {
+          event.stopPropagation();
+          releaseJoystick();
+          return;
+        }
+      }
+    };
+
+    pad.addEventListener("touchstart", handleTouchStart, { passive: false });
+    window.addEventListener("touchmove", handleTouchMove, { capture: true, passive: false });
+    window.addEventListener("touchend", handleTouchEnd, { capture: true });
+    window.addEventListener("touchcancel", handleTouchEnd, { capture: true });
+
+    return () => {
+      pad.removeEventListener("touchstart", handleTouchStart);
+      window.removeEventListener("touchmove", handleTouchMove, { capture: true });
+      window.removeEventListener("touchend", handleTouchEnd, { capture: true });
+      window.removeEventListener("touchcancel", handleTouchEnd, { capture: true });
+    };
+  }, [disabled, releaseJoystick, steerAt]);
+
+  // 마우스(데스크톱)용 pointer 이벤트 - 터치가 활성화되지 않은 경우에만 처리
   useEffect(() => {
     const onPointerMove = (event: globalThis.PointerEvent) => {
       if (pointerRef.current === null || event.pointerId !== pointerRef.current) return;
+      if (touchIdRef.current !== null) return;
       event.stopPropagation();
       steerAt(event.clientX, event.clientY);
     };
     const onPointerEnd = (event: globalThis.PointerEvent) => {
       if (pointerRef.current === null || event.pointerId !== pointerRef.current) return;
+      if (touchIdRef.current !== null) return;
       event.stopPropagation();
       releaseJoystick();
     };
@@ -207,7 +281,10 @@ function GlassJoystick({ disabled }: { disabled: boolean }) {
 
   const handlePointerDown = (event: PointerEvent<HTMLDivElement>) => {
     event.stopPropagation();
-    if (disabled || pointerRef.current !== null) return;
+    // 터치가 이미 활성화된 경우 pointer 이벤트 무시 (중복 방지)
+    if (disabled || pointerRef.current !== null || touchIdRef.current !== null) return;
+    // 마우스 포인터만 처리 (터치는 touchstart에서 처리)
+    if (event.pointerType === "touch") return;
     pointerRef.current = event.pointerId;
     steerAt(event.clientX, event.clientY);
   };
@@ -217,7 +294,7 @@ function GlassJoystick({ disabled }: { disabled: boolean }) {
       ref={padRef}
       role="application"
       aria-label="끌어서 캐릭터 움직이기"
-      className="grok-joystick pointer-events-auto flex size-32 touch-none items-center justify-center rounded-full sm:size-36"
+      className="grok-joystick pointer-events-auto flex size-32 touch-none select-none items-center justify-center rounded-full sm:size-36"
       onPointerDown={handlePointerDown}
     >
       <span className="grok-joystick-ring" aria-hidden="true" />
