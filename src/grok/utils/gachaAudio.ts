@@ -4,6 +4,7 @@ import puriyahaUrl from "@/grok/assets/puriyaha.mp3";
 
 /** Web Audio로 합성하는 가챠 효과음 모음. 오디오가 막혀 있어도 오류를 던지지 않는다. */
 let audioCtx: AudioContext | null = null;
+let audioRecoverySetup = false;
 
 function getAudioContext(): AudioContext | null {
   if (typeof window === "undefined") return null;
@@ -12,18 +13,47 @@ function getAudioContext(): AudioContext | null {
   if (!AudioCtor) return null;
   try {
     audioCtx = new AudioCtor();
+    setupAudioRecovery();
     return audioCtx;
   } catch {
     return null;
   }
 }
 
+/**
+ * iOS Safari에서 탭 전환 시 AudioContext가 "interrupted" 또는 "suspended"로 전환된다.
+ * "suspended"만 체크하면 "interrupted" 상태를 놓친다. running이 아니면 복구를 시도한다.
+ */
+function tryResumeAudioContext(): void {
+  const ctx = audioCtx;
+  if (!ctx || ctx.state === "running" || ctx.state === "closed") return;
+  void ctx.resume().catch(() => {});
+}
+
+/**
+ * visibilitychange와 사용자 제스처 이벤트에서 AudioContext 복구를 시도한다.
+ * iOS Safari는 visibilitychange만으로 resume이 안 될 수 있으므로 사용자 제스처도 필요하다.
+ * { once: true }를 쓰면 첫 상호작용 후 등록이 해제되어 이후 탭 전환에서 복구가 안 된다.
+ */
+function setupAudioRecovery(): void {
+  if (typeof window === "undefined" || audioRecoverySetup) return;
+  audioRecoverySetup = true;
+  const handleVisibility = () => {
+    if (!document.hidden) tryResumeAudioContext();
+  };
+  document.addEventListener("visibilitychange", handleVisibility);
+  window.addEventListener("pageshow", tryResumeAudioContext);
+  window.addEventListener("focus", tryResumeAudioContext);
+  const gestureEvents = ["pointerdown", "touchstart", "click", "keydown"] as const;
+  gestureEvents.forEach((event) => {
+    window.addEventListener(event, tryResumeAudioContext, { passive: true });
+  });
+}
+
 export function unlockGachaAudio() {
   const ctx = getAudioContext();
   if (!ctx) return;
-  if (ctx.state === "suspended") {
-    void ctx.resume().catch(() => {});
-  }
+  tryResumeAudioContext();
 }
 
 function playTone(
