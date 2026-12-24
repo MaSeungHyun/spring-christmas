@@ -83,7 +83,7 @@ export default function GachaCollectionModal() {
 
           <div className="flex flex-wrap justify-center gap-2 pt-1">
             <Button onClick={handleOpenCode} className="border-brand-primary bg-brand-primary text-ink">
-              초기화
+              다시 뽑기
             </Button>
             <Dialog.Close asChild>
               <Button className="border-line bg-surface-1/60 text-text-secondary">닫기</Button>
