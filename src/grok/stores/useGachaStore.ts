@@ -11,7 +11,7 @@ import {
 } from "@/grok/constants/gachaGifts";
 import {
   playCapsuleDropSound,
-  playDialTurnSequence,
+  playCrankCompleteSound,
   playGiftInsertSound,
   playOpeningSuspenseSound,
   playRevealFanfareSound,
@@ -42,7 +42,13 @@ interface GachaState {
   lastInsertAt: number;
   usagiTapAt: number;
   nearMachine: boolean;
+  /** 사용자가 손으로 돌린 누적 각도(라디안, 0..2π). 머신 다이얼이 쓰고 진행 링·캡슐 소용돌이에 반영된다. */
+  crankAngle: number;
+  setCrankAngle: (angle: number) => void;
   startTurn: () => void;
+  startCrank: () => void;
+  cancelCrank: () => void;
+  completeCrank: () => void;
   startOpen: () => void;
   resetToIdle: () => void;
   turnAgain: () => void;
@@ -121,15 +127,39 @@ export const useGachaStore = create<GachaState>((set, get) => ({
   lastInsertAt: 0,
   usagiTapAt: 0,
   nearMachine: false,
+  crankAngle: 0,
 
+  setCrankAngle: (angle) => {
+    set((state) => (state.crankAngle === angle ? state : { crankAngle: angle }));
+  },
+
+  // 뽑기 시작: 바로 돌리지 않고 다이얼 클로즈업(CRANKING)으로 들어가 사용자가 직접 손잡이를 돌리게 한다.
   startTurn: () => {
+    get().startCrank();
+  },
+
+  startCrank: () => {
     const state = get();
     if (state.phase !== "IDLE") return;
     unlockGachaAudio();
     clearPhaseTimer();
     const chosen = pickGift(state.customGifts, state.collection);
-    playDialTurnSequence(state.sfxOn);
-    set({ phase: "TURNING", activeGift: chosen, managerTab: null });
+    set({ phase: "CRANKING", activeGift: chosen, managerTab: null, crankAngle: 0 });
+  },
+
+  cancelCrank: () => {
+    if (get().phase !== "CRANKING") return;
+    clearPhaseTimer();
+    set({ phase: "IDLE", activeGift: null, crankAngle: 0 });
+  },
+
+  // 한 바퀴 완료: 카메라가 빠지는 동안 다이얼이 잠깐 더 돌아가고(TURNING) 이후 캡슐이 배출된다.
+  completeCrank: () => {
+    const state = get();
+    if (state.phase !== "CRANKING") return;
+    clearPhaseTimer();
+    playCrankCompleteSound(state.sfxOn);
+    set({ phase: "TURNING", crankAngle: Math.PI * 2 });
 
     phaseTimer = window.setTimeout(() => {
       const current = get();
@@ -137,7 +167,7 @@ export const useGachaStore = create<GachaState>((set, get) => ({
       playCapsuleDropSound(current.sfxOn);
       set({ phase: "DROPPING" });
       phaseTimer = null;
-    }, GACHA_TIMING.turningMs);
+    }, GACHA_TIMING.crankFinishMs);
   },
 
   startOpen: () => {
@@ -171,8 +201,9 @@ export const useGachaStore = create<GachaState>((set, get) => ({
 
   turnAgain: () => {
     clearPhaseTimer();
-    set({ phase: "IDLE", activeGift: null });
-    get().startTurn();
+    // 같은 동기 구간에서 IDLE → CRANKING으로 바뀌므로 화면에는 CRANKING만 반영된다.
+    set({ phase: "IDLE", activeGift: null, crankAngle: 0 });
+    get().startCrank();
   },
 
   addCustomGift: ({ title, message, colorId }) => {

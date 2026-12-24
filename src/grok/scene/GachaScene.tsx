@@ -21,6 +21,8 @@ import {
   GACHA_EXPOSURE,
   GACHA_LAYOUT,
   GACHA_PARTICLE_COUNTS,
+  getGachaDialWorldPosition,
+  getGachaMachineFrontNormal,
   getGroundHeight,
 } from "@/grok/constants/gachaScene";
 import GachaCapsule from "@/grok/scene/GachaCapsule";
@@ -313,9 +315,31 @@ function DecorativeGifts() {
   );
 }
 
+const CRANK_ZOOM_IN_SECONDS = 0.78;
+const CRANK_ZOOM_OUT_SECONDS = 0.68;
+
+function easeInOutCubic(t: number): number {
+  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+}
+
 function GachaControls() {
   const controlsRef = useRef<OrbitControlsImpl>(null);
   const phase = useGachaStore((state) => state.phase);
+  const camera = useThree((state) => state.camera);
+  const viewSize = useThree((state) => state.size);
+
+  // CRANKING 진입 시 사용자의 현재 구도를 저장해 두고, 끝나면 그 구도로 되돌린다.
+  const crankCam = useRef({
+    active: false,
+    returning: false,
+    t: 0,
+    savedPosition: new Vector3(),
+    savedTarget: new Vector3(),
+    fromPosition: new Vector3(),
+    fromTarget: new Vector3(),
+    dialPosition: new Vector3(),
+    closePosition: new Vector3(),
+  });
 
   useEffect(() => {
     usagiGrabState.controls = controlsRef.current;
@@ -324,10 +348,64 @@ function GachaControls() {
     };
   }, []);
 
-  // 우사기를 누르거나 잡고 있는 동안에는 카메라 회전을 잠근다.
-  useFrame(() => {
+  // 우사기를 누르거나 잡고 있는 동안, 그리고 다이얼 클로즈업(CRANKING)·복귀 중에는 카메라 회전을 잠근다.
+  useFrame((_, rawDelta) => {
     const controls = controlsRef.current;
     if (!controls) return;
+    const dt = Math.min(rawDelta, MAX_FRAME_SECONDS);
+    const cam = crankCam.current;
+    const cranking = phase === "CRANKING";
+
+    if (cranking && !cam.active) {
+      cam.active = true;
+      cam.returning = false;
+      cam.t = 0;
+      cam.savedPosition.copy(camera.position);
+      cam.savedTarget.copy(controls.target);
+      cam.fromPosition.copy(camera.position);
+      cam.fromTarget.copy(controls.target);
+    } else if (!cranking && cam.active && !cam.returning) {
+      cam.returning = true;
+      cam.t = 0;
+      cam.fromPosition.copy(camera.position);
+      cam.fromTarget.copy(controls.target);
+    }
+
+    if (cam.active) {
+      controls.enabled = false;
+
+      if (!cam.returning) {
+        // 다이얼 바로 앞, 머신 정면 방향에서 살짝 오른쪽·위로 비스듬히 잡아 우사기 손이 들어오는 오른쪽 아래까지 보이게 한다.
+        cam.dialPosition.set(...getGachaDialWorldPosition());
+        const [nx, , nz] = getGachaMachineFrontNormal();
+        const aspect = viewSize.width / Math.max(1, viewSize.height);
+        const distance = aspect < 0.8 ? 1.62 : aspect < 1.2 ? 1.42 : 1.26;
+        cam.closePosition
+          .copy(cam.dialPosition)
+          .add(new Vector3(nx, 0, nz).multiplyScalar(distance))
+          .add(new Vector3(nz, 0, -nx).multiplyScalar(0.1));
+        cam.closePosition.y += 0.07;
+
+        cam.t = Math.min(1, cam.t + dt / CRANK_ZOOM_IN_SECONDS);
+        const e = easeInOutCubic(cam.t);
+        camera.position.lerpVectors(cam.fromPosition, cam.closePosition, e);
+        controls.target.lerpVectors(cam.fromTarget, cam.dialPosition, e);
+      } else {
+        cam.t = Math.min(1, cam.t + dt / CRANK_ZOOM_OUT_SECONDS);
+        const e = easeInOutCubic(cam.t);
+        camera.position.lerpVectors(cam.fromPosition, cam.savedPosition, e);
+        controls.target.lerpVectors(cam.fromTarget, cam.savedTarget, e);
+        if (cam.t >= 1) {
+          camera.position.copy(cam.savedPosition);
+          controls.target.copy(cam.savedTarget);
+          cam.active = false;
+          cam.returning = false;
+        }
+      }
+      camera.lookAt(controls.target);
+      if (cam.active) return;
+    }
+
     const enabled = phase !== "OPENING" && !usagiGrabState.orbitLocked;
     if (controls.enabled !== enabled) controls.enabled = enabled;
   });

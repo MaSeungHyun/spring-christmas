@@ -51,6 +51,23 @@ export const GACHA_LAYOUT = {
   meadowRadius: 34,
 } as const;
 
+/** 머신 로컬 기준 다이얼(흰색 손잡이) 중심 위치. */
+export const GACHA_DIAL_LOCAL = [-0.22, 0.86, 0.65] as const;
+
+/** 다이얼 중심의 월드 좌표 (머신 위치 + Y회전 반영). */
+export function getGachaDialWorldPosition(): [number, number, number] {
+  const [mx, my, mz] = GACHA_LAYOUT.machine;
+  const [lx, ly, lz] = GACHA_DIAL_LOCAL;
+  const c = Math.cos(GACHA_LAYOUT.machineRotationY);
+  const s = Math.sin(GACHA_LAYOUT.machineRotationY);
+  return [mx + lx * c + lz * s, my + ly, mz - lx * s + lz * c];
+}
+
+/** 머신 정면(+Z) 방향의 월드 단위 벡터. */
+export function getGachaMachineFrontNormal(): [number, number, number] {
+  return [Math.sin(GACHA_LAYOUT.machineRotationY), 0, Math.cos(GACHA_LAYOUT.machineRotationY)];
+}
+
 export const GACHA_EXPOSURE = 0.94;
 
 export const GACHA_COLORS = {

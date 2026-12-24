@@ -17,6 +17,7 @@ export default function GachaHud() {
   const sfxOn = useGachaStore((state) => state.sfxOn);
   const nearMachine = useGachaStore((state) => state.nearMachine);
   const startTurn = useGachaStore((state) => state.startTurn);
+  const cancelCrank = useGachaStore((state) => state.cancelCrank);
   const startOpen = useGachaStore((state) => state.startOpen);
   const toggleTimeOfDay = useGachaStore((state) => state.toggleTimeOfDay);
   const toggleSfx = useGachaStore((state) => state.toggleSfx);
@@ -33,6 +34,7 @@ export default function GachaHud() {
     if (sfxOn !== next) toggleSfx();
   };
 
+  const cranking = phase === "CRANKING";
   const canInteract = phase === "IDLE" || phase === "DROPPING";
   const highlightInteract = phase === "DROPPING" || (phase === "IDLE" && nearMachine);
 
@@ -70,8 +72,30 @@ export default function GachaHud() {
         </div>
       </header>
 
+      {/* 다이얼 돌리기(CRANKING) 중 안내 필 + 취소 */}
+      {cranking && (
+        <div className="pointer-events-none absolute inset-x-0 bottom-6 flex justify-center px-4">
+          <div className="grok-pill pointer-events-auto flex items-center gap-3 rounded-full py-1.5 pl-4 pr-1.5 text-sm text-text-primary">
+            <span className="whitespace-nowrap">손잡이를 한 바퀴 돌려주세요</span>
+            <button
+              type="button"
+              onClick={cancelCrank}
+              className="rounded-full px-3 py-1 text-xs text-text-secondary outline-none transition-opacity hover:opacity-90 active:scale-95 focus-visible:ring-2 focus-visible:ring-brand-primary"
+            >
+              취소
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* 하단 좌측 원형 글래스 조이스틱 · 우측 대각선 게임보이 A/B 버튼 */}
-      <footer className="flex w-full items-end justify-between gap-4 pb-1">
+      <footer
+        aria-hidden={cranking}
+        className={cn(
+          "flex w-full items-end justify-between gap-4 pb-1 transition-opacity duration-300",
+          cranking && "pointer-events-none invisible opacity-0",
+        )}
+      >
         <div className="flex flex-col items-start gap-2">
           {IS_TOUCH_DEVICE ? (
             <GlassJoystick />

@@ -65,6 +65,29 @@ export function playDialTurnSequence(enabled: boolean) {
   }
 }
 
+/** 손으로 다이얼을 돌릴 때 45도마다 나는 짧은 기계식 래칫 딸깍 소리. */
+export function playDialTickSound(enabled: boolean, step = 0) {
+  if (!enabled) return;
+  const ctx = getAudioContext();
+  if (!ctx) return;
+  unlockGachaAudio();
+  const lift = (step % 4) * 26;
+  playTone(ctx, 620 + lift, 0, 0.045, 0.085, "square", 300 + lift);
+  playTone(ctx, 1240 + lift * 2, 0, 0.03, 0.03, "sine", 820);
+}
+
+/** 손잡이를 한 바퀴 다 돌렸을 때의 경쾌한 딸깍 + 반짝 차임. */
+export function playCrankCompleteSound(enabled: boolean) {
+  if (!enabled) return;
+  const ctx = getAudioContext();
+  if (!ctx) return;
+  unlockGachaAudio();
+  playTone(ctx, 880, 0, 0.06, 0.1, "square", 360);
+  playTone(ctx, 1046.5, 0.07, 0.16, 0.07, "sine");
+  playTone(ctx, 1318.51, 0.14, 0.2, 0.065, "sine");
+  playTone(ctx, 1567.98, 0.21, 0.26, 0.055, "triangle");
+}
+
 /** 캡슐이 배출구로 굴러 떨어질 때의 통통 소리. */
 export function playCapsuleDropSound(enabled: boolean) {
   if (!enabled) return;
