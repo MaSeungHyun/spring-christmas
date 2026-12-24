@@ -10,6 +10,7 @@ import { useMusicStore } from "@/stores/useMusicStore";
 
 const JOYSTICK_DEAD_ZONE = 0.12;
 
+
 /** 컨셉 목업에 맞춘 미니멀 글래스모피즘 야간 HUD와 모바일 엄지 최적화 컨트롤. */
 export default function GachaHud() {
   const phase = useGachaStore((state) => state.phase);
@@ -118,10 +119,14 @@ export default function GachaHud() {
           <button
             type="button"
             aria-label="점프"
-            onPointerDown={() => {
+            onPointerDown={(event) => {
+              event.stopPropagation();
               if (!player.airborne) playUsagiJumpSound();
               pressJump();
             }}
+            onPointerMove={(event) => event.stopPropagation()}
+            onPointerUp={(event) => event.stopPropagation()}
+            onPointerCancel={(event) => event.stopPropagation()}
             onClick={(event) => {
               if (event.detail === 0) {
                 if (!player.airborne) playUsagiJumpSound();
@@ -160,15 +165,21 @@ function GlassJoystick() {
     else setMoveInput(x * scale, -y * scale);
   };
   const handlePointerDown = (event: PointerEvent<HTMLDivElement>) => {
+    event.stopPropagation();
     if (pointerRef.current !== null) return;
     pointerRef.current = event.pointerId;
     event.currentTarget.setPointerCapture(event.pointerId);
     steer(event);
   };
   const handlePointerMove = (event: PointerEvent<HTMLDivElement>) => {
+    event.stopPropagation();
     if (event.pointerId === pointerRef.current) steer(event);
   };
+  const handlePointerUp = (event: PointerEvent<HTMLDivElement>) => {
+    event.stopPropagation();
+  };
   const handleLostCapture = (event: PointerEvent<HTMLDivElement>) => {
+    event.stopPropagation();
     if (event.pointerId !== pointerRef.current) return;
     pointerRef.current = null;
     moveKnob(0, 0);
@@ -182,6 +193,8 @@ function GlassJoystick() {
       className="grok-joystick pointer-events-auto flex size-32 touch-none items-center justify-center rounded-full sm:size-36"
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
+      onPointerUp={handlePointerUp}
+      onPointerCancel={handlePointerUp}
       onLostPointerCapture={handleLostCapture}
     >
       <span className="grok-joystick-ring" aria-hidden="true" />
