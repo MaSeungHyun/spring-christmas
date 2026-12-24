@@ -22,8 +22,8 @@ export default function GachaHud() {
   const remainingChances = useGachaStore((state) => state.remainingChances);
   const resetCount = useGachaStore((state) => state.resetCount);
   const openCodeModal = useGachaStore((state) => state.openCodeModal);
-
   const codesLeft = resetCount < GACHA_REFILL_CODES.length;
+
   const allSpent = remainingChances <= 0 && !codesLeft;
 
   const musicOn = useMusicStore((state) => state.musicOn);
@@ -49,17 +49,13 @@ export default function GachaHud() {
           <span className="whitespace-nowrap py-1.5">
             {allSpent ? "모든 기회를 사용했어요" : `남은 기회 ${remainingChances}회`}
           </span>
-          {codesLeft ? (
-            <button
-              type="button"
-              onClick={openCodeModal}
-              className="rounded-full px-3 py-1.5 text-xs font-semibold text-brand-primary outline-none transition-opacity hover:opacity-90 active:scale-95 focus-visible:ring-2 focus-visible:ring-brand-primary"
-            >
-              초기화
-            </button>
-          ) : (
-            <span className="w-2" aria-hidden="true" />
-          )}
+          <button
+            type="button"
+            onClick={openCodeModal}
+            className="rounded-full px-3 py-1.5 text-xs font-semibold text-brand-primary outline-none transition-opacity hover:opacity-90 active:scale-95 focus-visible:ring-2 focus-visible:ring-brand-primary"
+          >
+            초기화
+          </button>
         </div>
         <div className="relative flex flex-col items-end gap-2">
           <div className="grok-pill pointer-events-auto flex items-center gap-1 rounded-full p-1">

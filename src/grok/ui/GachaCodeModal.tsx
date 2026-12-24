@@ -26,12 +26,10 @@ export default function GachaCodeModal() {
   const isDev = import.meta.env.DEV;
   const codesLeft = Math.max(0, GACHA_REFILL_CODES.length - resetCount);
   const allUsed = codesLeft === 0;
-  const showForm = !allUsed || isDev;
   const stepLabel = String(Math.min(resetCount + 1, GACHA_REFILL_CODES.length)) + "차 초기화";
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (allUsed && !isDev) return;
     if (!value.trim()) {
       setResult({ ok: false, message: "코드를 입력해 주세요." });
       return;
@@ -60,7 +58,6 @@ export default function GachaCodeModal() {
             </Dialog.Description>
           </div>
 
-          {showForm && (
             <form onSubmit={handleSubmit} className="flex flex-col gap-3">
               <input
                 type="text"
@@ -85,7 +82,6 @@ export default function GachaCodeModal() {
                 확인
               </Button>
             </form>
-          )}
 
           {isDev && (
             <p className="text-xs break-keep text-text-secondary/80">
@@ -94,13 +90,25 @@ export default function GachaCodeModal() {
           )}
 
           {result && (
-            <p
-              role="status"
-              aria-live="polite"
-              className={cn("text-sm break-keep", result.ok ? "text-brand-primary" : "text-text-secondary")}
-            >
-              {result.message}
-            </p>
+            result.duplicate ? (
+              <div role="status" aria-live="polite" className="flex flex-col items-center gap-1.5 pt-1">
+                <img
+                  src="/favicon.png"
+                  alt="우사기"
+                  className="size-24 object-contain drop-shadow-md"
+                />
+                <p className="text-lg font-bold break-keep text-brand-primary">{result.message}</p>
+                <p className="text-xs break-keep text-text-secondary">이미 사용한 코드예요!</p>
+              </div>
+            ) : (
+              <p
+                role="status"
+                aria-live="polite"
+                className={cn("text-sm break-keep", result.ok ? "text-brand-primary" : "text-text-secondary")}
+              >
+                {result.message}
+              </p>
+            )
           )}
 
           <div className="flex justify-center pt-1">

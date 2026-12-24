@@ -119,7 +119,7 @@ export const GACHA_REFILL_CODES: readonly { code: string; label: string }[] = [
   { code: "MERRY-YAAAHA", label: "메리 야하!" },
 ] as const;
 
-/** 개발 모드(import.meta.env.DEV)에서 뽑기·초기화 상태를 처음으로 되돌리는 테스트 코드. */
+/** 개발·배포 환경 모두에서 뽑기·초기화 상태를 처음으로 되돌리는 관리자 테스트 코드(안내 문구는 DEV에서만 표시). */
 export const GACHA_DEV_RESET_CODE = "DEV-RESET";
 
 /** 코드 입력값을 비교 가능한 형태로 정리한다(앞뒤 공백 제거 + 대문자). */

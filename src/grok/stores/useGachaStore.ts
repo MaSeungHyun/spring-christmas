@@ -38,6 +38,8 @@ interface PersistedGachaData {
 export interface GachaCodeResult {
   ok: boolean;
   message: string;
+  /** 이미 사용한 코드를 중복 입력했을 때 true(우사기 놀림 연출용). */
+  duplicate?: boolean;
 }
 
 interface NewGiftInput {
@@ -370,7 +372,7 @@ export const useGachaStore = create<GachaState>((set, get) => ({
   redeemCode: (rawCode) => {
     const state = get();
     const code = normalizeGachaCode(rawCode);
-    if (import.meta.env.DEV && code === GACHA_DEV_RESET_CODE) {
+    if (code === GACHA_DEV_RESET_CODE) {
       const fresh: PersistedGachaData = {
         customGifts: state.customGifts,
         collection: [],
@@ -386,17 +388,17 @@ export const useGachaStore = create<GachaState>((set, get) => ({
         activeGift: null,
         phase: "IDLE",
       });
-      return { ok: true, message: "[DEV] 뽑기 기회·초기화 횟수·기록을 처음으로 리셋했어요!" };
-    }
-    const { resetCount } = state;
-    if (resetCount >= GACHA_REFILL_CODES.length) {
-      return { ok: false, message: "이미 모든 초기화 기회를 사용했어요." };
+      return { ok: true, message: "뽑기 기회·초기화 횟수·기록을 처음으로 리셋했어요!" };
     }
     if (!code) {
       return { ok: false, message: "올바른 코드가 아니에요. 다시 확인해 주세요." };
     }
     if (state.usedCodes.includes(code)) {
-      return { ok: false, message: "이미 사용한 코드예요." };
+      return { ok: false, duplicate: true, message: "어딜~ㅋㅋ" };
+    }
+    const { resetCount } = state;
+    if (resetCount >= GACHA_REFILL_CODES.length) {
+      return { ok: false, message: "이미 모든 초기화 기회를 사용했어요." };
     }
     const expected = GACHA_REFILL_CODES[resetCount].code;
     if (code !== expected) {
