@@ -35,8 +35,12 @@ export default function GachaCodeModal() {
       return;
     }
     const next = redeemCode(value);
+    if (next.ok) {
+      setValue("");
+      closeCodeModal();
+      return;
+    }
     setResult(next);
-    if (next.ok) setValue("");
   };
 
   return (

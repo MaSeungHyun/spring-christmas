@@ -60,12 +60,12 @@ export interface WeightedGachaGift extends GachaGift {
   weight: number;
 }
 
-/** 가챠 선물 4종과 정확한 당첨 확률(합계 100). */
+/** 가챠 선물 5종과 추첨 가중치(전체 합 기준 상대 비율로 추첨). */
 export const SEED_GIFTS: readonly WeightedGachaGift[] = [
   {
     id: "gift-usagi-hunt-1",
     title: "우사기 토벌 1회",
-    message: "깡총! 우사기를 한 번 콕 잡을 수 있는 토벌권이에요. 귀는 살살, 마음은 따뜻하게 잡아 주세요.",
+    message: "",
     badge: "토벌권 · 50%",
     colorId: "sakura",
     weight: 50,
@@ -73,7 +73,7 @@ export const SEED_GIFTS: readonly WeightedGachaGift[] = [
   {
     id: "gift-usagi-hunt-2",
     title: "우사기 토벌 2회",
-    message: "한 번으로는 아쉬우셨죠? 우사기를 두 번이나 잡을 수 있는 든든한 토벌권이에요. 두 번째엔 꼭 안아 주세요!",
+    message: "",
     badge: "토벌권 · 30%",
     colorId: "mint",
     weight: 30,
@@ -81,15 +81,23 @@ export const SEED_GIFTS: readonly WeightedGachaGift[] = [
   {
     id: "gift-usagi-hunt-3",
     title: "우사기 토벌 3회",
-    message: "무려 세 번! 우사기가 도망쳐도 끝까지 찾아낼 수 있는 특별한 토벌권이에요. 야하!",
+    message: "",
     badge: "토벌권 · 15%",
     colorId: "lavender",
     weight: 15,
   },
   {
+    id: "gift-date-ticket",
+    title: "데이트권 1회 ㅋㅋ",
+    message: "",
+    badge: "데이트권 · 8%",
+    colorId: "crimson",
+    weight: 8,
+  },
+  {
     id: "gift-wish-ticket",
     title: "소원 1회권",
-    message: "벚꽃 트리 아래 별에게 소원 하나를 살짝 빌 수 있는 반짝이는 황금 티켓이에요. 마음속 소원을 꼭 이루어 드릴게요.",
+    message: "",
     badge: "레어 · 5%",
     colorId: "gold",
     weight: 5,

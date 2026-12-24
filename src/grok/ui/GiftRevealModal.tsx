@@ -44,9 +44,13 @@ export default function GiftRevealModal() {
             <Dialog.Title className="text-2xl font-semibold break-keep">{activeGift?.title}</Dialog.Title>
           </div>
 
-          <Dialog.Description className="text-base leading-relaxed break-keep text-ink/90">
-            {activeGift?.message}
-          </Dialog.Description>
+          {activeGift?.message ? (
+            <Dialog.Description className="text-base leading-relaxed break-keep text-ink/90">
+              {activeGift.message}
+            </Dialog.Description>
+          ) : (
+            <Dialog.Description className="sr-only">당첨 선물 안내</Dialog.Description>
+          )}
 
           <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
             {!noChances ? (
