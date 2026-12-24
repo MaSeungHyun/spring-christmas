@@ -1,5 +1,6 @@
 import haaaUrl from "@/grok/assets/haaa.mp3";
 import yaaaahaaaaaUrl from "@/grok/assets/yaaaahaaaaa.mp3";
+import puriyahaUrl from "@/grok/assets/puriyaha.mp3";
 
 /** Web Audio로 합성하는 가챠 효과음 모음. 오디오가 막혀 있어도 오류를 던지지 않는다. */
 let audioCtx: AudioContext | null = null;
@@ -226,6 +227,44 @@ export function playUsagiGrabSound() {
   const audio = getGrabAudio();
   if (!audio) return;
   audio.volume = GRAB_SOUND_VOLUME;
+  audio.currentTime = 0;
+  void audio.play().catch(() => {
+    // 브라우저 자동 재생 정책으로 막힌 경우 무시
+  });
+}
+
+const FALL_SOUND_VOLUME = 0.7;
+let fallAudio: HTMLAudioElement | null = null;
+
+function getFallAudio(): HTMLAudioElement | null {
+  if (typeof window === "undefined") return null;
+  if (!fallAudio) {
+    fallAudio = new Audio(puriyahaUrl);
+    fallAudio.preload = "auto";
+    fallAudio.volume = FALL_SOUND_VOLUME;
+  }
+  return fallAudio;
+}
+
+/** 잡고 있을 때 재생 중인 haaa 효과음을 멈춘다. */
+export function stopUsagiGrabSound() {
+  const audio = grabAudio;
+  if (!audio) return;
+  audio.pause();
+  try {
+    audio.currentTime = 0;
+  } catch {
+    // 아직 로드되지 않은 경우 무시
+  }
+}
+
+/** 잡고 있던 우사기를 놓아 떨어질 때 puriyaha 효과음을 0.7 볼륨으로 재생한다. 재생 중이던 haaa는 먼저 멈춘다. */
+export function playUsagiFallSound(enabled: boolean) {
+  stopUsagiGrabSound();
+  if (!enabled) return;
+  const audio = getFallAudio();
+  if (!audio) return;
+  audio.volume = FALL_SOUND_VOLUME;
   audio.currentTime = 0;
   void audio.play().catch(() => {
     // 브라우저 자동 재생 정책으로 막힌 경우 무시

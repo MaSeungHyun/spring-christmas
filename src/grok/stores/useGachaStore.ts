@@ -45,6 +45,12 @@ interface GachaState {
   /** 사용자가 손으로 돌린 누적 각도(라디안, 0..2π). 머신 다이얼이 쓰고 진행 링·캡슐 소용돌이에 반영된다. */
   crankAngle: number;
   setCrankAngle: (angle: number) => void;
+  /** 다이얼 클로즈업 줌인 애니메이션이 끝났는지 여부(완료된 뒤에만 우사기 손이 나타난다). */
+  crankZoomReady: boolean;
+  setCrankZoomReady: (ready: boolean) => void;
+  /** 다이얼 클로즈업에서 원래 카메라로 빠져나오는 중인지 여부(복귀 완료 후 뽑기 연출 시작). */
+  crankZoomingOut: boolean;
+  finishCrankZoomOut: () => void;
   startTurn: () => void;
   startCrank: () => void;
   cancelCrank: () => void;
@@ -128,9 +134,15 @@ export const useGachaStore = create<GachaState>((set, get) => ({
   usagiTapAt: 0,
   nearMachine: false,
   crankAngle: 0,
+  crankZoomReady: false,
+  crankZoomingOut: false,
 
   setCrankAngle: (angle) => {
     set((state) => (state.crankAngle === angle ? state : { crankAngle: angle }));
+  },
+
+  setCrankZoomReady: (ready) => {
+    set((state) => (state.crankZoomReady === ready ? state : { crankZoomReady: ready }));
   },
 
   // 뽑기 시작: 바로 돌리지 않고 다이얼 클로즈업(CRANKING)으로 들어가 사용자가 직접 손잡이를 돌리게 한다.
@@ -144,23 +156,30 @@ export const useGachaStore = create<GachaState>((set, get) => ({
     unlockGachaAudio();
     clearPhaseTimer();
     const chosen = pickGift(state.customGifts, state.collection);
-    set({ phase: "CRANKING", activeGift: chosen, managerTab: null, crankAngle: 0 });
+    set({ phase: "CRANKING", activeGift: chosen, managerTab: null, crankAngle: 0, crankZoomReady: false });
   },
 
   cancelCrank: () => {
     if (get().phase !== "CRANKING") return;
     clearPhaseTimer();
-    set({ phase: "IDLE", activeGift: null, crankAngle: 0 });
+    set({ phase: "IDLE", activeGift: null, crankAngle: 0, crankZoomReady: false });
   },
 
-  // 한 바퀴 완료: 카메라가 빠지는 동안 다이얼이 잠깐 더 돌아가고(TURNING) 이후 캡슐이 배출된다.
+  // 한 바퀴 완료: 먼저 손이 사라지고 카메라가 원래 시점으로 완전히 빠진 뒤(finishCrankZoomOut) 뽑기 연출과 캡슐 배출을 시작한다.
   completeCrank: () => {
     const state = get();
     if (state.phase !== "CRANKING") return;
     clearPhaseTimer();
     playCrankCompleteSound(state.sfxOn);
-    set({ phase: "TURNING", crankAngle: Math.PI * 2 });
+    set({ phase: "TURNING", crankAngle: Math.PI * 6, crankZoomReady: false, crankZoomingOut: true });
+  },
 
+  finishCrankZoomOut: () => {
+    const state = get();
+    if (!state.crankZoomingOut) return;
+    set({ crankZoomingOut: false });
+    if (state.phase !== "TURNING") return;
+    clearPhaseTimer();
     phaseTimer = window.setTimeout(() => {
       const current = get();
       if (current.phase !== "TURNING") return;
@@ -196,13 +215,13 @@ export const useGachaStore = create<GachaState>((set, get) => ({
 
   resetToIdle: () => {
     clearPhaseTimer();
-    set({ phase: "IDLE", activeGift: null });
+    set({ phase: "IDLE", activeGift: null, crankZoomReady: false, crankZoomingOut: false });
   },
 
   turnAgain: () => {
     clearPhaseTimer();
     // 같은 동기 구간에서 IDLE → CRANKING으로 바뀌므로 화면에는 CRANKING만 반영된다.
-    set({ phase: "IDLE", activeGift: null, crankAngle: 0 });
+    set({ phase: "IDLE", activeGift: null, crankAngle: 0, crankZoomReady: false });
     get().startCrank();
   },
 

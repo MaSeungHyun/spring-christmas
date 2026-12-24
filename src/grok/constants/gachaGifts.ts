@@ -32,7 +32,7 @@ export const GACHA_STORAGE_KEY = "christmas-for-spring:grok-gacha:v1";
 export const GACHA_TIMING = {
   turningMs: 1450,
   /** 손잡이 한 바퀴 완료 후 카메라가 빠지고 다이얼이 돌아가는 연출 시간(이후 캡슐 배출). */
-  crankFinishMs: 950,
+  crankFinishMs: 1800,
   droppingMs: 950,
   openingMs: 1550,
 } as const;

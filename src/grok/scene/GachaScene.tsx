@@ -29,6 +29,7 @@ import GachaCapsule from "@/grok/scene/GachaCapsule";
 import GachaMachine from "@/grok/scene/GachaMachine";
 import GachaSky from "@/grok/scene/GachaSky";
 import GachaUsagi from "@/grok/scene/GachaUsagi";
+import MiniTreeUsagis from "@/grok/scene/MiniTreeUsagis";
 import { createGrassTextures, createGrassTuftGeometry } from "@/grok/scene/gachaTextures";
 import SakuraChristmasTree from "@/grok/scene/SakuraChristmasTree";
 import SakuraPetals from "@/grok/scene/SakuraPetals";
@@ -316,6 +317,7 @@ function DecorativeGifts() {
 }
 
 const CRANK_ZOOM_IN_SECONDS = 0.78;
+const CRANK_PAW_HIDE_SECONDS = 0.18;
 const CRANK_ZOOM_OUT_SECONDS = 0.68;
 
 function easeInOutCubic(t: number): number {
@@ -325,6 +327,8 @@ function easeInOutCubic(t: number): number {
 function GachaControls() {
   const controlsRef = useRef<OrbitControlsImpl>(null);
   const phase = useGachaStore((state) => state.phase);
+  const setCrankZoomReady = useGachaStore((state) => state.setCrankZoomReady);
+  const finishCrankZoomOut = useGachaStore((state) => state.finishCrankZoomOut);
   const camera = useThree((state) => state.camera);
   const viewSize = useThree((state) => state.size);
 
@@ -332,6 +336,7 @@ function GachaControls() {
   const crankCam = useRef({
     active: false,
     returning: false,
+    returnDelay: 0,
     t: 0,
     savedPosition: new Vector3(),
     savedTarget: new Vector3(),
@@ -359,16 +364,20 @@ function GachaControls() {
     if (cranking && !cam.active) {
       cam.active = true;
       cam.returning = false;
+      cam.returnDelay = 0;
       cam.t = 0;
       cam.savedPosition.copy(camera.position);
       cam.savedTarget.copy(controls.target);
       cam.fromPosition.copy(camera.position);
       cam.fromTarget.copy(controls.target);
+      setCrankZoomReady(false);
     } else if (!cranking && cam.active && !cam.returning) {
       cam.returning = true;
+      cam.returnDelay = CRANK_PAW_HIDE_SECONDS;
       cam.t = 0;
       cam.fromPosition.copy(camera.position);
       cam.fromTarget.copy(controls.target);
+      setCrankZoomReady(false);
     }
 
     if (cam.active) {
@@ -390,16 +399,23 @@ function GachaControls() {
         const e = easeInOutCubic(cam.t);
         camera.position.lerpVectors(cam.fromPosition, cam.closePosition, e);
         controls.target.lerpVectors(cam.fromTarget, cam.dialPosition, e);
+        if (cam.t >= 1) setCrankZoomReady(true);
       } else {
-        cam.t = Math.min(1, cam.t + dt / CRANK_ZOOM_OUT_SECONDS);
-        const e = easeInOutCubic(cam.t);
-        camera.position.lerpVectors(cam.fromPosition, cam.savedPosition, e);
-        controls.target.lerpVectors(cam.fromTarget, cam.savedTarget, e);
-        if (cam.t >= 1) {
-          camera.position.copy(cam.savedPosition);
-          controls.target.copy(cam.savedTarget);
-          cam.active = false;
-          cam.returning = false;
+        if (cam.returnDelay > 0) {
+          // 우사기 손이 완전히 빠진 뒤 카메라 줌아웃을 시작한다.
+          cam.returnDelay = Math.max(0, cam.returnDelay - dt);
+        } else {
+          cam.t = Math.min(1, cam.t + dt / CRANK_ZOOM_OUT_SECONDS);
+          const e = easeInOutCubic(cam.t);
+          camera.position.lerpVectors(cam.fromPosition, cam.savedPosition, e);
+          controls.target.lerpVectors(cam.fromTarget, cam.savedTarget, e);
+          if (cam.t >= 1) {
+            camera.position.copy(cam.savedPosition);
+            controls.target.copy(cam.savedTarget);
+            cam.active = false;
+            cam.returning = false;
+            finishCrankZoomOut();
+          }
         }
       }
       camera.lookAt(controls.target);
@@ -422,7 +438,9 @@ function GachaControls() {
       maxDistance={GACHA_CAMERA.maxDistance}
       maxPolarAngle={GACHA_CAMERA.maxPolarAngle}
       minPolarAngle={0.3}
-      enabled={phase !== "OPENING"}
+      enableZoom={phase !== "OPENING" && phase !== "CRANKING"}
+      enableRotate={phase !== "OPENING" && phase !== "CRANKING"}
+      enabled={phase !== "OPENING" && phase !== "CRANKING"}
     />
   );
 }
@@ -461,6 +479,7 @@ export default function GachaScene() {
       <ModelErrorBoundary>
         <Suspense fallback={null}>
           <GachaUsagi />
+          <MiniTreeUsagis />
         </Suspense>
       </ModelErrorBoundary>
       <SakuraPetals />

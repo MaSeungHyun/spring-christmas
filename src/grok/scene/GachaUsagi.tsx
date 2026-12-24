@@ -21,7 +21,7 @@ import { MAX_FRAME_SECONDS } from "@/constants/scene";
 import riggedUsagiUrl from "@/grok/assets/usagi_rigged.glb?url";
 import { GACHA_COLLIDERS, GACHA_LAYOUT, getGroundHeight } from "@/grok/constants/gachaScene";
 import { useGachaStore } from "@/grok/stores/useGachaStore";
-import { getUsagiJumpSoundDuration, playUsagiJumpSound, playUsagiThudSound , playUsagiGrabSound } from "@/grok/utils/gachaAudio";
+import { getUsagiJumpSoundDuration, playUsagiJumpSound, playUsagiThudSound, playUsagiGrabSound, playUsagiFallSound } from "@/grok/utils/gachaAudio";
 import { setUsagiOrbitLocked } from "@/grok/utils/usagiGrab";
 import { isJumpPending, player, resetInput } from "@/lib/player";
 import SantaHat from "@/models/usagi/SantaHat";
@@ -778,6 +778,8 @@ export default function GachaUsagi() {
         if (low <= ground + GRAB_MIN_CLEARANCE && grab.vel.y <= 0) {
           root.position.y += ground + GRAB_MIN_CLEARANCE - low;
           const impact = -grab.vel.y;
+          // 딱 바닥에 닿는 순간 puriyaha 마지막 0.5초 재생 (재생 중이던 haaa는 멈춤)
+          playUsagiFallSound(useGachaStore.getState().sfxOn);
           if (grab.peakClearance > KNOCK_HEIGHT || impact > KNOCK_IMPACT_SPEED) {
             // 세게 떨어짐: 수평 속도는 유지한 채 첫 충격에서 살짝 튀어 오르고, 잔디 마찰로 미끄러지며 쓰러진다.
             grab.phase = "knocked";

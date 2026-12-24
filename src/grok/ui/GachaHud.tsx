@@ -76,7 +76,7 @@ export default function GachaHud() {
       {cranking && (
         <div className="pointer-events-none absolute inset-x-0 bottom-6 flex justify-center px-4">
           <div className="grok-pill pointer-events-auto flex items-center gap-3 rounded-full py-1.5 pl-4 pr-1.5 text-sm text-text-primary">
-            <span className="whitespace-nowrap">손잡이를 한 바퀴 돌려주세요</span>
+            <span className="whitespace-nowrap">손잡이를 세 바퀴 돌려주세요</span>
             <button
               type="button"
               onClick={cancelCrank}

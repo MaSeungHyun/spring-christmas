@@ -23,7 +23,7 @@ const CLICK_TOLERANCE = 5;
 const FAIRY_LIGHT_COUNT = 12;
 const PROX_FAR = 2.65;
 const PROX_NEAR = 1.15;
-const CRANK_FULL_TURN = Math.PI * 2;
+const CRANK_FULL_TURN = Math.PI * 2 * 3;
 const CRANK_TICK_STEP = Math.PI / 4;
 /** 다이얼 중심에서 이보다 가까운 포인터는 각도 계산이 튀므로 무시한다(px). */
 const CRANK_MIN_RADIUS_PX = 14;
@@ -48,6 +48,8 @@ export default function GachaMachine() {
   const phase = useGachaStore((state) => state.phase);
   const timeOfDay = useGachaStore((state) => state.timeOfDay);
   const lastInsertAt = useGachaStore((state) => state.lastInsertAt);
+  const crankZoomReady = useGachaStore((state) => state.crankZoomReady);
+  const crankZoomingOut = useGachaStore((state) => state.crankZoomingOut);
   const startTurn = useGachaStore((state) => state.startTurn);
   const setNearMachine = useGachaStore((state) => state.setNearMachine);
   const [dialHovered, setDialHovered] = useState(false);
@@ -59,8 +61,7 @@ export default function GachaMachine() {
   const machineRef = useRef<Group>(null);
   const dialGroupRef = useRef<Group>(null);
   const pawRef = useRef<Group>(null);
-  const pawGripRef = useRef<Group>(null);
-  const pawSpinRef = useRef<Group>(null);
+  const pawArmRef = useRef<Mesh>(null);
   const dialRef = useRef<Group>(null);
   const flapRef = useRef<Mesh>(null);
   const topCapsulesRef = useRef<InstancedMesh>(null);
@@ -216,6 +217,11 @@ export default function GachaMachine() {
       axisX: new Vector3(1, 0, 0),
       xQuat: new Quaternion(),
       color: new Color(),
+      pawHand: new Vector3(),
+      pawRest: new Vector3(0.55, -0.62, 0.36),
+      pawShoulder: new Vector3(0.74, -0.82, 0.24),
+      pawDir: new Vector3(),
+      pawQuat: new Quaternion(),
     }),
     [],
   );
@@ -281,7 +287,7 @@ export default function GachaMachine() {
     }
 
     const isNight = timeOfDay === "night";
-    const isTurning = phase === "TURNING";
+    const isTurning = phase === "TURNING" && !crankZoomingOut;
     const isDropping = phase === "DROPPING";
     const isCranking = phase === "CRANKING";
     const crank = crankRef.current;
@@ -320,24 +326,36 @@ export default function GachaMachine() {
       dialRef.current.rotation.z = -dialAngleRef.current;
     }
 
-    // 우사기 원통형 손: CRANKING 중 다이얼에 마우스를 올리거나 누르면 미끄러져 들어와 손잡이를 잡는다.
-    const pawTarget = isCranking ? (crank.dragging ? 1 : crank.hover ? 0.92 : 0.28) : 0;
-    crank.paw += (pawTarget - crank.paw) * (1 - Math.exp(-(pawTarget > crank.paw ? 11 : 7) * dt));
-    const gripTarget = isCranking && crank.dragging ? 1 : 0;
+    // 우사기 원통형 손: 줌인이 완료된 뒤 다이얼에 마우스를 올리거나 누르면 등장하며, 어깨는 오른쪽 아래에 고정되고 손끝만 손잡이를 따라 회전한다.
+    const pawTarget = isCranking && crankZoomReady ? (crank.dragging || crank.hover ? 1 : 0) : 0;
+    const pawRate = !isCranking ? 30 : pawTarget > crank.paw ? 11 : 10;
+    crank.paw += (pawTarget - crank.paw) * (1 - Math.exp(-pawRate * dt));
+    if (!isCranking && crank.paw < 0.03) crank.paw = 0;
+    const gripTarget = isCranking && crankZoomReady && crank.dragging ? 1 : 0;
     crank.grip += (gripTarget - crank.grip) * (1 - Math.exp(-14 * dt));
-    if (pawRef.current) {
+    if (pawRef.current && pawArmRef.current) {
       const paw = crank.paw;
       const eased = paw * paw * (3 - 2 * paw);
       pawRef.current.visible = paw > 0.01;
-      pawRef.current.position.set(0.46 * (1 - eased), -0.5 * (1 - eased), 0.1 + 0.22 * (1 - eased));
-      const pop = 0.35 + 0.65 * eased;
-      pawRef.current.scale.setScalar(pop * (1 - crank.grip * 0.05));
-    }
-    if (pawSpinRef.current && dialRef.current) {
-      pawSpinRef.current.rotation.z = dialRef.current.rotation.z;
-    }
-    if (pawGripRef.current) {
-      pawGripRef.current.rotation.x = -0.12 * crank.grip + Math.sin(t * 26) * 0.012 * crank.grip;
+      if (paw > 0.01) {
+        const theta = dialRef.current ? dialRef.current.rotation.z : 0;
+        const gripRadius = 0.125;
+        const targetX = Math.cos(theta) * gripRadius;
+        const targetY = Math.sin(theta) * gripRadius;
+        const targetZ = 0.135 - 0.025 * crank.grip;
+        // 대기 위치(화면 오른쪽 아래 밖)에서 손잡이 끝으로 미끄러져 들어온다.
+        scratch.pawHand.set(targetX, targetY, targetZ).lerp(scratch.pawRest, 1 - eased);
+        // 어깨(pawShoulder)는 고정, 손끝(pawHand)에서 어깨 방향으로 캡슐을 정렬한다.
+        scratch.pawDir.subVectors(scratch.pawShoulder, scratch.pawHand).normalize();
+        const capsuleLength = 1.15;
+        pawArmRef.current.position
+          .copy(scratch.pawHand)
+          .addScaledVector(scratch.pawDir, capsuleLength * 0.5);
+        scratch.pawQuat.setFromUnitVectors(scratch.axisY, scratch.pawDir);
+        pawArmRef.current.quaternion.copy(scratch.pawQuat);
+        const thickness = 1 + crank.grip * 0.04;
+        pawArmRef.current.scale.set(thickness, 1, thickness);
+      }
     }
 
     if (flapRef.current) {
@@ -587,19 +605,12 @@ export default function GachaMachine() {
 
         </group>
 
-          {/* 오른쪽 아래에서 들어오는 우사기 원통형 손. 바깥 그룹은 등장 위치, 안쪽 그룹은 손잡이와 같은 회전 */}
+          {/* 오른쪽 아래 어깨에 고정된 채 손끝만 손잡이를 따라 도는 두툼한 단일 캡슐 우사기 손 */}
           <group ref={pawRef} visible={false}>
-            <group ref={pawSpinRef}>
-            <group ref={pawGripRef}>
-              <group position={[0.13, -0.005, 0.075]}>
-                {/* 단일 캡슐 형태의 우사기 원통형 손 */}
-                <mesh position={[0.17, -0.14, 0.02]} rotation-z={-2.25} castShadow>
-                  <capsuleGeometry args={[0.082, 0.44, 12, 20]} />
-                  <meshStandardMaterial color="#f6e9bc" roughness={0.78} metalness={0} />
-                </mesh>
-              </group>
-            </group>
-            </group>
+            <mesh ref={pawArmRef} castShadow>
+              <capsuleGeometry args={[0.112, 1.15, 14, 24]} />
+              <meshStandardMaterial color="#f6e9bc" roughness={0.78} metalness={0} />
+            </mesh>
           </group>
       </group>
 
