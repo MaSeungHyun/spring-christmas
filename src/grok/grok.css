@@ -275,3 +275,16 @@
   -webkit-backdrop-filter: blur(14px);
 }
 
+.grok-start-pulse {
+  animation: grok-start-pulse 2s ease-in-out infinite;
+}
+
+@keyframes grok-start-pulse {
+  0%, 100% {
+    opacity: 0.7;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
