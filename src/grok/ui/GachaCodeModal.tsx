@@ -26,7 +26,6 @@ export default function GachaCodeModal() {
   const isDev = import.meta.env.DEV;
   const codesLeft = Math.max(0, GACHA_REFILL_CODES.length - resetCount);
   const allUsed = codesLeft === 0;
-  const stepLabel = String(Math.min(resetCount + 1, GACHA_REFILL_CODES.length)) + "차 초기화";
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -50,9 +49,6 @@ export default function GachaCodeModal() {
         <Dialog.Content className="grok-popover fixed inset-x-4 top-1/2 mx-auto flex max-w-sm -translate-y-1/2 flex-col gap-4 rounded-2xl p-6 text-center text-text-primary outline-none">
           <div className="flex flex-col items-center gap-2">
             <Dialog.Title className="text-xl font-semibold break-keep">뽑기 기회 초기화</Dialog.Title>
-            <span className="inline-flex items-center rounded-full border border-brand-primary/50 px-3 py-0.5 text-xs font-semibold text-brand-primary">
-              {allUsed ? "초기화 " + GACHA_REFILL_CODES.length + "회 모두 완료" : stepLabel + " (" + (resetCount + 1) + "/" + GACHA_REFILL_CODES.length + ")"}
-            </span>
             <Dialog.Description className="text-sm leading-relaxed break-keep text-text-secondary">
               {allUsed
                 ? remainingChances > 0
@@ -72,9 +68,7 @@ export default function GachaCodeModal() {
                     )
                 : (
                       <>
-                        {stepLabel}에 해당하는 코드를 입력하면 뽑기 기회가 1회 추가돼요.
-                        <br />
-                        (남은 코드 입력 가능 횟수: {codesLeft}회)
+                        전달받은 코드를 입력하면 뽑기 기회가 1회 추가돼요.
                       </>
                     )}
             </Dialog.Description>
