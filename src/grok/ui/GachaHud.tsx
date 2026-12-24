@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import type { PointerEvent } from "react";
+import { GACHA_REFILL_CODES } from "@/grok/constants/gachaGifts";
 import { useGachaStore } from "@/grok/stores/useGachaStore";
 import { playUsagiJumpSound } from "@/grok/utils/gachaAudio";
 import { IS_TOUCH_DEVICE } from "@/lib/device";
@@ -18,6 +19,12 @@ export default function GachaHud() {
   const cancelCrank = useGachaStore((state) => state.cancelCrank);
   const toggleTimeOfDay = useGachaStore((state) => state.toggleTimeOfDay);
   const toggleSfx = useGachaStore((state) => state.toggleSfx);
+  const remainingChances = useGachaStore((state) => state.remainingChances);
+  const resetCount = useGachaStore((state) => state.resetCount);
+  const openCodeModal = useGachaStore((state) => state.openCodeModal);
+
+  const codesLeft = resetCount < GACHA_REFILL_CODES.length;
+  const allSpent = remainingChances <= 0 && !codesLeft;
 
   const musicOn = useMusicStore((state) => state.musicOn);
   const setMusicOn = useMusicStore((state) => state.setMusicOn);
@@ -36,7 +43,24 @@ export default function GachaHud() {
   return (
     <div className="pointer-events-none absolute inset-0 flex flex-col justify-between p-safe">
       {/* 상단 우측 미니멀 글래스 아이콘 필 */}
-      <header className="relative flex w-full items-start justify-end">
+      <header className="relative flex w-full items-start justify-between gap-2">
+        {/* 남은 뽑기 기회 + 초기화(코드 입력) */}
+        <div className="grok-pill pointer-events-auto flex items-center gap-1 rounded-full p-1 pl-3.5 text-sm text-text-primary">
+          <span className="whitespace-nowrap py-1.5">
+            {allSpent ? "모든 기회를 사용했어요" : `남은 기회 ${remainingChances}회`}
+          </span>
+          {codesLeft ? (
+            <button
+              type="button"
+              onClick={openCodeModal}
+              className="rounded-full px-3 py-1.5 text-xs font-semibold text-brand-primary outline-none transition-opacity hover:opacity-90 active:scale-95 focus-visible:ring-2 focus-visible:ring-brand-primary"
+            >
+              초기화
+            </button>
+          ) : (
+            <span className="w-2" aria-hidden="true" />
+          )}
+        </div>
         <div className="relative flex flex-col items-end gap-2">
           <div className="grok-pill pointer-events-auto flex items-center gap-1 rounded-full p-1">
             <button

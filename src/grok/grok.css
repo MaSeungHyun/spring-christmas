@@ -222,3 +222,24 @@
     transform: translateY(0);
   }
 }
+
+/* 초기화 코드 입력 필드 */
+.grok-code-input {
+  border: 1px solid rgba(255, 240, 245, 0.34);
+  background: rgba(18, 12, 32, 0.45);
+  color: var(--color-text-primary);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.28);
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.grok-code-input::placeholder {
+  color: var(--color-text-secondary);
+  opacity: 0.6;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.grok-code-input:focus {
+  border-color: var(--color-brand-primary);
+  box-shadow: 0 0 0 2px rgba(255, 200, 87, 0.28);
+}

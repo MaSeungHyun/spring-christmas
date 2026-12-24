@@ -1,8 +1,13 @@
 import { create } from "zustand";
 import {
+  GACHA_DEV_RESET_CODE,
+  GACHA_INITIAL_CHANCES,
+  GACHA_REFILL_CODES,
   GACHA_STORAGE_KEY,
   GACHA_TIMING,
   SEED_GIFTS,
+  normalizeGachaCode,
+  pickWeightedGift,
   type GachaCapsuleColorId,
   type GachaCollectionEntry,
   type GachaGift,
@@ -23,6 +28,16 @@ export type GachaManagerTab = "add" | "collection" | null;
 interface PersistedGachaData {
   customGifts: GachaGift[];
   collection: GachaCollectionEntry[];
+  remainingChances: number;
+  usedCodes: string[];
+  /** 지금까지 성공한 초기화 횟수(0, 1, 2). 각 회차는 GACHA_REFILL_CODES[resetCount] 코드만 받는다. */
+  resetCount: number;
+  drawnCount: number;
+}
+
+export interface GachaCodeResult {
+  ok: boolean;
+  message: string;
 }
 
 interface NewGiftInput {
@@ -39,6 +54,18 @@ interface GachaState {
   customGifts: GachaGift[];
   collection: GachaCollectionEntry[];
   managerTab: GachaManagerTab;
+  /** 남은 뽑기 기회(처음 1회 + 코드 2개로 최대 3회). */
+  remainingChances: number;
+  /** 이미 사용한 초기화 코드(정규화된 대문자 형태). */
+  usedCodes: string[];
+  /** 지금까지 성공한 초기화 횟수(0 = 아직 없음, 1 = 1차 완료, 2 = 모두 완료). */
+  resetCount: number;
+  /** 지금까지 완료한 뽑기 횟수. */
+  drawnCount: number;
+  codeModalOpen: boolean;
+  openCodeModal: () => void;
+  closeCodeModal: () => void;
+  redeemCode: (rawCode: string) => GachaCodeResult;
   lastInsertAt: number;
   usagiTapAt: number;
   nearMachine: boolean;
@@ -82,38 +109,81 @@ function clearPhaseTimer() {
   }
 }
 
+const EMPTY_PERSISTED: PersistedGachaData = {
+  customGifts: [],
+  collection: [],
+  remainingChances: GACHA_INITIAL_CHANCES,
+  usedCodes: [],
+  resetCount: 0,
+  drawnCount: 0,
+};
+
 function loadPersistedData(): PersistedGachaData {
-  if (typeof window === "undefined") {
-    return { customGifts: [], collection: [] };
-  }
+  if (typeof window === "undefined") return { ...EMPTY_PERSISTED };
   try {
     const raw = window.localStorage.getItem(GACHA_STORAGE_KEY);
-    if (!raw) return { customGifts: [], collection: [] };
+    if (!raw) return { ...EMPTY_PERSISTED };
+    // 이전 저장 형태({ customGifts, collection })도 그대로 읽어 기회 관련 값은 기본값으로 채운다.
     const parsed = JSON.parse(raw) as Partial<PersistedGachaData>;
+    const collection = Array.isArray(parsed.collection) ? parsed.collection : [];
+    const usedCodes = Array.isArray(parsed.usedCodes)
+      ? Array.from(
+          new Set(
+            parsed.usedCodes
+              .filter((code): code is string => typeof code === "string")
+              .map(normalizeGachaCode)
+              .filter((code) => GACHA_REFILL_CODES.some((entry) => entry.code === code)),
+          ),
+        )
+      : [];
+    // resetCount가 없는 이전 저장 데이터는 사용한 코드 개수로 초기화 횟수를 복원한다.
+    const resetCount =
+      typeof parsed.resetCount === "number" && Number.isFinite(parsed.resetCount)
+        ? Math.min(GACHA_REFILL_CODES.length, Math.max(0, Math.floor(parsed.resetCount)))
+        : Math.min(GACHA_REFILL_CODES.length, usedCodes.length);
+    const maxChances = GACHA_INITIAL_CHANCES + resetCount;
+    const remainingChances =
+      typeof parsed.remainingChances === "number" && Number.isFinite(parsed.remainingChances)
+        ? Math.min(maxChances, Math.max(0, Math.floor(parsed.remainingChances)))
+        : GACHA_INITIAL_CHANCES;
     return {
       customGifts: Array.isArray(parsed.customGifts) ? parsed.customGifts : [],
-      collection: Array.isArray(parsed.collection) ? parsed.collection : [],
+      collection,
+      remainingChances,
+      usedCodes,
+      resetCount,
+      drawnCount:
+        typeof parsed.drawnCount === "number" && Number.isFinite(parsed.drawnCount)
+          ? Math.max(0, Math.floor(parsed.drawnCount))
+          : collection.length,
     };
   } catch {
-    return { customGifts: [], collection: [] };
+    return { ...EMPTY_PERSISTED };
   }
 }
 
-function savePersistedData(customGifts: GachaGift[], collection: GachaCollectionEntry[]) {
+function savePersistedData(data: PersistedGachaData) {
   if (typeof window === "undefined") return;
   try {
-    window.localStorage.setItem(GACHA_STORAGE_KEY, JSON.stringify({ customGifts, collection }));
+    window.localStorage.setItem(GACHA_STORAGE_KEY, JSON.stringify(data));
   } catch {
     // 저장 공간 제한 환경에서도 가챠 동작은 유지한다.
   }
 }
 
-function pickGift(customGifts: GachaGift[], collection: GachaCollectionEntry[]): GachaGift {
-  const pool: GachaGift[] = [...customGifts, ...SEED_GIFTS];
-  const drawnIds = new Set(collection.map((entry) => entry.gift.id));
-  const freshPool = pool.filter((gift) => !drawnIds.has(gift.id));
-  const targetPool = freshPool.length > 0 && Math.random() < 0.72 ? freshPool : pool;
-  return targetPool[Math.floor(Math.random() * targetPool.length)];
+function snapshotPersisted(state: PersistedGachaData): PersistedGachaData {
+  return {
+    customGifts: state.customGifts,
+    collection: state.collection,
+    remainingChances: state.remainingChances,
+    usedCodes: state.usedCodes,
+    resetCount: state.resetCount,
+    drawnCount: state.drawnCount,
+  };
+}
+
+function pickGift(): GachaGift {
+  return pickWeightedGift(SEED_GIFTS);
 }
 
 function createId(prefix: string): string {
@@ -133,6 +203,11 @@ export const useGachaStore = create<GachaState>((set, get) => ({
   customGifts: initialData.customGifts,
   collection: initialData.collection,
   managerTab: null,
+  remainingChances: initialData.remainingChances,
+  usedCodes: initialData.usedCodes,
+  resetCount: initialData.resetCount,
+  drawnCount: initialData.drawnCount,
+  codeModalOpen: false,
   lastInsertAt: 0,
   usagiTapAt: 0,
   nearMachine: false,
@@ -157,9 +232,14 @@ export const useGachaStore = create<GachaState>((set, get) => ({
   startCrank: () => {
     const state = get();
     if (state.phase !== "IDLE") return;
+    // 남은 기회가 없으면 돌리기 대신 코드 입력(초기화) 창을 띄운다.
+    if (state.remainingChances <= 0) {
+      set({ codeModalOpen: true, managerTab: null });
+      return;
+    }
     unlockGachaAudio();
     clearPhaseTimer();
-    const chosen = pickGift(state.customGifts, state.collection);
+    const chosen = pickGift();
     set({ phase: "CRANKING", activeGift: chosen, managerTab: null, crankAngle: 0, crankZoomReady: false });
   },
 
@@ -175,7 +255,18 @@ export const useGachaStore = create<GachaState>((set, get) => ({
     if (state.phase !== "CRANKING") return;
     clearPhaseTimer();
     playCrankCompleteSound(state.sfxOn);
-    set({ phase: "TURNING", crankAngle: Math.PI * 6, crankZoomReady: false, crankZoomingOut: true });
+    // 손잡이를 끝까지 돌려 뽑기가 확정된 이 시점에만 기회를 1회 차감한다(CRANKING 중 취소하면 차감되지 않음).
+    const remainingChances = Math.max(0, state.remainingChances - 1);
+    const drawnCount = state.drawnCount + 1;
+    savePersistedData({ ...snapshotPersisted(state), remainingChances, drawnCount });
+    set({
+      phase: "TURNING",
+      crankAngle: Math.PI * 6,
+      crankZoomReady: false,
+      crankZoomingOut: true,
+      remainingChances,
+      drawnCount,
+    });
   },
 
   finishCrankZoomOut: () => {
@@ -210,7 +301,7 @@ export const useGachaStore = create<GachaState>((set, get) => ({
         drawnAt: new Date().toISOString(),
       };
       const nextCollection = [entry, ...current.collection];
-      savePersistedData(current.customGifts, nextCollection);
+      savePersistedData({ ...snapshotPersisted(current), collection: nextCollection });
       playRevealFanfareSound(current.sfxOn);
       set({ phase: "REVEAL", collection: nextCollection });
       phaseTimer = null;
@@ -224,6 +315,11 @@ export const useGachaStore = create<GachaState>((set, get) => ({
 
   turnAgain: () => {
     clearPhaseTimer();
+    if (get().remainingChances <= 0) {
+      // 남은 기회가 없으면 결과 창을 닫고 코드 입력(초기화) 창을 연다.
+      set({ phase: "IDLE", activeGift: null, crankAngle: 0, crankZoomReady: false, codeModalOpen: true });
+      return;
+    }
     // 같은 동기 구간에서 IDLE → CRANKING으로 바뀌므로 화면에는 CRANKING만 반영된다.
     set({ phase: "IDLE", activeGift: null, crankAngle: 0, crankZoomReady: false });
     get().startCrank();
@@ -243,7 +339,7 @@ export const useGachaStore = create<GachaState>((set, get) => ({
       isCustom: true,
     };
     const nextCustom = [nextGift, ...state.customGifts];
-    savePersistedData(nextCustom, state.collection);
+    savePersistedData({ ...snapshotPersisted(state), customGifts: nextCustom });
     playGiftInsertSound(state.sfxOn);
     set({ customGifts: nextCustom, lastInsertAt: performance.now() });
   },
@@ -251,13 +347,13 @@ export const useGachaStore = create<GachaState>((set, get) => ({
   removeCustomGift: (id) => {
     const state = get();
     const nextCustom = state.customGifts.filter((gift) => gift.id !== id);
-    savePersistedData(nextCustom, state.collection);
+    savePersistedData({ ...snapshotPersisted(state), customGifts: nextCustom });
     set({ customGifts: nextCustom });
   },
 
   clearCollection: () => {
     const state = get();
-    savePersistedData(state.customGifts, []);
+    savePersistedData({ ...snapshotPersisted(state), collection: [] });
     set({ collection: [] });
   },
 
@@ -268,5 +364,54 @@ export const useGachaStore = create<GachaState>((set, get) => ({
   tapUsagi: () => set({ usagiTapAt: performance.now() }),
   setNearMachine: (near) => set((state) => (state.nearMachine === near ? state : { nearMachine: near })),
   finishIntro: () => set({ introDone: true }),
+  openCodeModal: () => set({ codeModalOpen: true }),
+  closeCodeModal: () => set({ codeModalOpen: false }),
+  // 초기화는 순서대로 진행된다: resetCount 회차에는 GACHA_REFILL_CODES[resetCount] 코드만 통과하며, 코드마다 한 번만 쓸 수 있다.
+  redeemCode: (rawCode) => {
+    const state = get();
+    const code = normalizeGachaCode(rawCode);
+    if (import.meta.env.DEV && code === GACHA_DEV_RESET_CODE) {
+      const fresh: PersistedGachaData = {
+        customGifts: state.customGifts,
+        collection: [],
+        remainingChances: GACHA_INITIAL_CHANCES,
+        usedCodes: [],
+        resetCount: 0,
+        drawnCount: 0,
+      };
+      savePersistedData(fresh);
+      playGiftInsertSound(state.sfxOn);
+      set({
+        ...fresh,
+        activeGift: null,
+        phase: "IDLE",
+      });
+      return { ok: true, message: "[DEV] 뽑기 기회·초기화 횟수·기록을 처음으로 리셋했어요!" };
+    }
+    const { resetCount } = state;
+    if (resetCount >= GACHA_REFILL_CODES.length) {
+      return { ok: false, message: "이미 모든 초기화 기회를 사용했어요." };
+    }
+    if (!code) {
+      return { ok: false, message: "올바른 코드가 아니에요. 다시 확인해 주세요." };
+    }
+    if (state.usedCodes.includes(code)) {
+      return { ok: false, message: "이미 사용한 코드예요." };
+    }
+    const expected = GACHA_REFILL_CODES[resetCount].code;
+    if (code !== expected) {
+      const matchesLaterStep = GACHA_REFILL_CODES.slice(resetCount + 1).some((entry) => entry.code === code);
+      return {
+        ok: false,
+        message: matchesLaterStep ? "현재 회차에 맞는 코드가 아니에요." : "올바른 코드가 아니에요. 다시 확인해 주세요.",
+      };
+    }
+    const remainingChances = state.remainingChances + 1;
+    const usedCodes = [...state.usedCodes, code];
+    const nextResetCount = resetCount + 1;
+    savePersistedData({ ...snapshotPersisted(state), remainingChances, usedCodes, resetCount: nextResetCount });
+    set({ remainingChances, usedCodes, resetCount: nextResetCount });
+    return { ok: true, message: String(resetCount + 1) + "차 초기화 완료! 뽑기 기회 1회가 추가되었어요!" };
+  },
   clearPendingTimers: () => clearPhaseTimer(),
 }));

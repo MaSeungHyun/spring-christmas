@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import "@/grok/grok.css";
 import GachaScene from "@/grok/scene/GachaScene";
 import { useGachaStore } from "@/grok/stores/useGachaStore";
+import GachaCodeModal from "@/grok/ui/GachaCodeModal";
 import GachaHud from "@/grok/ui/GachaHud";
 import GachaIntroOverlay from "@/grok/ui/GachaIntroOverlay";
 import GiftRevealModal from "@/grok/ui/GiftRevealModal";
@@ -30,6 +31,7 @@ export default function GrokGachaPage() {
       <GachaScene />
       <GachaHud />
       <GiftRevealModal />
+      <GachaCodeModal />
       <GachaIntroOverlay />
     </main>
   );

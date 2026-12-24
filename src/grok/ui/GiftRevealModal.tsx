@@ -1,6 +1,6 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import Button from "@/components/Button";
-import { CAPSULE_PALETTE_MAP } from "@/grok/constants/gachaGifts";
+import { CAPSULE_PALETTE_MAP, GACHA_REFILL_CODES } from "@/grok/constants/gachaGifts";
 import { useGachaStore } from "@/grok/stores/useGachaStore";
 import { cn } from "@/lib/style";
 
@@ -11,6 +11,9 @@ export default function GiftRevealModal() {
   const resetToIdle = useGachaStore((state) => state.resetToIdle);
   const turnAgain = useGachaStore((state) => state.turnAgain);
   const openManager = useGachaStore((state) => state.openManager);
+  const remainingChances = useGachaStore((state) => state.remainingChances);
+  const resetCount = useGachaStore((state) => state.resetCount);
+  const openCodeModal = useGachaStore((state) => state.openCodeModal);
 
   const open = phase === "REVEAL" && activeGift !== null;
   const palette = activeGift ? CAPSULE_PALETTE_MAP[activeGift.colorId] : undefined;
@@ -18,6 +21,14 @@ export default function GiftRevealModal() {
   const handleOpenCollection = () => {
     resetToIdle();
     openManager("collection");
+  };
+
+  const noChances = remainingChances <= 0;
+  const codesLeft = resetCount < GACHA_REFILL_CODES.length;
+
+  const handleOpenCodeModal = () => {
+    resetToIdle();
+    openCodeModal();
   };
 
   return (
@@ -38,19 +49,38 @@ export default function GiftRevealModal() {
           </Dialog.Description>
 
           <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
-            <Button
-              onClick={turnAgain}
-              className="border-brand-primary bg-brand-primary font-semibold text-surface-0 hover:text-surface-0"
-            >
-              한 번 더 돌리기
-            </Button>
+            {!noChances ? (
+              <Button
+                onClick={turnAgain}
+                className="border-brand-primary bg-brand-primary font-semibold text-surface-0 hover:text-surface-0"
+              >
+                한 번 더 뽑기
+              </Button>
+            ) : codesLeft ? (
+              <Button
+                onClick={handleOpenCodeModal}
+                className="border-brand-primary bg-brand-primary font-semibold text-surface-0 hover:text-surface-0"
+              >
+                초기화 (코드 입력)
+              </Button>
+            ) : null}
             <Button onClick={handleOpenCollection} className="border-ink/30 bg-transparent text-ink hover:text-ink">
               보관함
             </Button>
             <Dialog.Close asChild>
-              <Button className="border-ink/30 bg-transparent text-ink hover:text-ink">닫기</Button>
+              <Button className="border-ink/30 bg-transparent text-ink hover:text-ink">
+                {noChances && !codesLeft ? "확인" : "닫기"}
+              </Button>
             </Dialog.Close>
           </div>
+
+          {noChances && (
+            <p className="text-xs break-keep text-ink/70">
+              {codesLeft
+                ? "남은 뽑기 기회를 모두 사용했어요. 전달받은 코드를 입력하면 한 번 더 뽑을 수 있어요."
+                : "모든 뽑기 기회를 사용했어요. 봄의 크리스마스를 함께해 주셔서 고마워요!"}
+            </p>
+          )}
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

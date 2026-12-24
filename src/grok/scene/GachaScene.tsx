@@ -37,6 +37,7 @@ import SakuraChristmasTree from "@/grok/scene/SakuraChristmasTree";
 import SakuraPetals from "@/grok/scene/SakuraPetals";
 import { useGachaStore } from "@/grok/stores/useGachaStore";
 import { usagiGrabState } from "@/grok/utils/usagiGrab";
+import { player } from "@/lib/player";
 import { AdaptiveResolution } from "@/viewport/AdaptiveQuality";
 import ModelErrorBoundary from "@/viewport/ModelErrorBoundary";
 
@@ -378,6 +379,12 @@ function GachaControls() {
       .add(new Vector3(...GACHA_CAMERA.target)),
   });
 
+  // 메인 우사기를 부드럽게 추적할 때 쓰는 재사용 벡터(매 프레임 할당 없음)
+  const followCam = useRef({
+    desiredTarget: new Vector3(),
+    delta: new Vector3(),
+  });
+
   // CRANKING 진입 시 사용자의 현재 구도를 저장해 두고, 끝나면 그 구도로 되돌린다.
   const crankCam = useRef({
     active: false,
@@ -419,7 +426,7 @@ function GachaControls() {
     const cranking = phase === "CRANKING";
 
     if (intro.active) {
-      if (cranking || phase === "OPENING" || usagiGrabState.orbitLocked) {
+      if (cranking || phase === "OPENING" || usagiGrabState.orbitLocked || player.moving) {
         intro.active = false;
       } else if (!introDone) {
         camera.position.copy(intro.startPosition);
@@ -510,6 +517,16 @@ function GachaControls() {
 
     const enabled = phase !== "OPENING" && !usagiGrabState.orbitLocked;
     if (controls.enabled !== enabled) controls.enabled = enabled;
+
+    // 일반 탐색 상태에서는 사용자의 회전·줌 구도를 유지한 채 카메라와 타깃을 함께 이동시켜 메인 우사기를 부드럽게 따라간다.
+    if (enabled) {
+      const follow = followCam.current;
+      follow.desiredTarget.set(player.position.x, player.position.y + 0.72, player.position.z);
+      const alpha = 1 - Math.exp(-6.5 * dt);
+      follow.delta.copy(follow.desiredTarget).sub(controls.target).multiplyScalar(alpha);
+      controls.target.add(follow.delta);
+      camera.position.add(follow.delta);
+    }
   });
 
   return (

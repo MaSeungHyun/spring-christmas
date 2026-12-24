@@ -55,47 +55,74 @@ export const CAPSULE_PALETTE_MAP: Record<GachaCapsuleColorId, GachaCapsulePalett
   sky: CAPSULE_PALETTES[5],
 };
 
-export const SEED_GIFTS: readonly GachaGift[] = [
+export interface WeightedGachaGift extends GachaGift {
+  /** 추첨 가중치(전체 합 대비 비율이 곧 당첨 확률). */
+  weight: number;
+}
+
+/** 가챠 선물 4종과 정확한 당첨 확률(합계 100). */
+export const SEED_GIFTS: readonly WeightedGachaGift[] = [
   {
-    id: "seed-sakura-snowglobe",
-    title: "벚꽃 스노우볼 오르골",
-    message: "징글벨 선율이 흐르면 유리볼 안으로 따뜻한 봄바람과 벚꽃잎이 흩날려요. 올겨울 가장 포근한 순간이 되길 바라요.",
-    badge: "스페셜 오르골",
+    id: "gift-usagi-hunt-1",
+    title: "우사기 토벌 1회",
+    message: "깡총! 우사기를 한 번 콕 잡을 수 있는 토벌권이에요. 귀는 살살, 마음은 따뜻하게 잡아 주세요.",
+    badge: "토벌권 · 50%",
     colorId: "sakura",
+    weight: 50,
   },
   {
-    id: "seed-hot-choco",
-    title: "마시멜로 딸기 핫초코",
-    message: "달콤한 딸기 향과 폭신한 마시멜로가 올라간 겨울 한정 핫초코 쿠폰! 추운 날 두 손으로 꼭 감싸고 쉬어가세요.",
-    badge: "따뜻한 한 잔",
-    colorId: "crimson",
-  },
-  {
-    id: "seed-spring-voucher",
-    title: "봄 소풍 자유이용권",
-    message: "꽃이 피는 날 가장 좋은 햇살을 골라 함께 나들이 떠나는 약속 티켓이에요. 돗자리와 간식은 우사기가 챙길게요!",
-    badge: "설레는 약속",
+    id: "gift-usagi-hunt-2",
+    title: "우사기 토벌 2회",
+    message: "한 번으로는 아쉬우셨죠? 우사기를 두 번이나 잡을 수 있는 든든한 토벌권이에요. 두 번째엔 꼭 안아 주세요!",
+    badge: "토벌권 · 30%",
     colorId: "mint",
+    weight: 30,
   },
   {
-    id: "seed-jingle-bell",
-    title: "행운의 황금 징글벨",
-    message: "딸랑! 울릴 때마다 기분 좋은 소식과 작은 행운이 찾아오는 반짝이는 황금 방울이에요. 야하!",
-    badge: "럭키 참",
-    colorId: "gold",
-  },
-  {
-    id: "seed-knit-scarf",
-    title: "라벤더 손뜨개 목도리",
-    message: "차분한 라벤더 빛깔의 포근한 목도리처럼, 다가오는 계절도 부드럽고 따뜻하게 감싸 안아 줄게요.",
-    badge: "포근한 겨울",
+    id: "gift-usagi-hunt-3",
+    title: "우사기 토벌 3회",
+    message: "무려 세 번! 우사기가 도망쳐도 끝까지 찾아낼 수 있는 특별한 토벌권이에요. 야하!",
+    badge: "토벌권 · 15%",
     colorId: "lavender",
+    weight: 15,
   },
   {
-    id: "seed-star-wish",
-    title: "첫눈과 별빛 소원권",
-    message: "트리 꼭대기 별에게 살짝 속삭여 두었던 소원이 봄이 오기 전에 반짝이며 이루어질 거예요.",
-    badge: "반짝이는 소원",
-    colorId: "sky",
+    id: "gift-wish-ticket",
+    title: "소원 1회권",
+    message: "벚꽃 트리 아래 별에게 소원 하나를 살짝 빌 수 있는 반짝이는 황금 티켓이에요. 마음속 소원을 꼭 이루어 드릴게요.",
+    badge: "레어 · 5%",
+    colorId: "gold",
+    weight: 5,
   },
 ] as const;
+
+/** 가중치에 따라 선물을 하나 뽑는다(50% / 30% / 15% / 5%). */
+export function pickWeightedGift<T extends { weight: number }>(gifts: readonly T[]): T {
+  const totalWeight = gifts.reduce((sum, gift) => sum + Math.max(0, gift.weight), 0);
+  let roll = Math.random() * totalWeight;
+  for (const gift of gifts) {
+    roll -= Math.max(0, gift.weight);
+    if (roll < 0) return gift;
+  }
+  return gifts[gifts.length - 1];
+}
+
+/** 처음 방문했을 때 주어지는 뽑기 기회. */
+export const GACHA_INITIAL_CHANCES = 1;
+
+/**
+ * 뽑기 기회 초기화(추가) 코드 2개. 각 코드는 한 번씩만 쓸 수 있어 총 3회까지 뽑을 수 있다.
+ * 코드를 바꾸고 싶으면 이 배열의 code 값만 수정하면 된다(대소문자 구분 없음).
+ */
+export const GACHA_REFILL_CODES: readonly { code: string; label: string }[] = [
+  { code: "USAGI-SPRING", label: "봄의 우사기" },
+  { code: "MERRY-YAAAHA", label: "메리 야하!" },
+] as const;
+
+/** 개발 모드(import.meta.env.DEV)에서 뽑기·초기화 상태를 처음으로 되돌리는 테스트 코드. */
+export const GACHA_DEV_RESET_CODE = "DEV-RESET";
+
+/** 코드 입력값을 비교 가능한 형태로 정리한다(앞뒤 공백 제거 + 대문자). */
+export function normalizeGachaCode(raw: string): string {
+  return raw.trim().toUpperCase();
+}

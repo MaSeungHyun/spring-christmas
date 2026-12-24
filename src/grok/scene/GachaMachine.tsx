@@ -3,7 +3,7 @@ import { useCursor } from "@react-three/drei";
 import { useFrame, useThree } from "@react-three/fiber";
 import type { ThreeEvent } from "@react-three/fiber";
 import { Color, Matrix4, Quaternion, Vector3 } from "three";
-import type { Group, InstancedMesh, Mesh, MeshStandardMaterial, PointLight } from "three";
+import type { Group, InstancedMesh, Mesh, MeshBasicMaterial, MeshStandardMaterial, PointLight } from "three";
 import { placeBulbInstances, useBulbInstances } from "@/grok/scene/gachaBulbInstances";
 import { MAX_FRAME_SECONDS } from "@/constants/scene";
 import {
@@ -59,6 +59,7 @@ export default function GachaMachine() {
   const crankZoomReady = useGachaStore((state) => state.crankZoomReady);
   const crankZoomingOut = useGachaStore((state) => state.crankZoomingOut);
   const startTurn = useGachaStore((state) => state.startTurn);
+  const hasChances = useGachaStore((state) => state.remainingChances > 0);
   const setNearMachine = useGachaStore((state) => state.setNearMachine);
   const [dialHovered, setDialHovered] = useState(false);
   const cranking = phase === "CRANKING";
@@ -76,6 +77,8 @@ export default function GachaMachine() {
   const bottomCapsulesRef = useRef<InstancedMesh>(null);
   const wreathRef = useRef<InstancedMesh>(null);
   const ringGlowRef = useRef<MeshStandardMaterial>(null);
+  const idleRingRef = useRef<Mesh>(null);
+  const idleRingMatRef = useRef<MeshBasicMaterial>(null);
   const fairyBulbsRef = useRef<InstancedMesh>(null);
   const sideBulbsRef = useRef<InstancedMesh>(null);
   const frontLightRef = useRef<PointLight>(null);
@@ -349,8 +352,31 @@ export default function GachaMachine() {
     } else if (!isCranking) {
       crank.visual = -dialAngleRef.current;
     }
+    // IDLE 상태에서 4.2초마다 손잡이가 살짝(±8°) 까딱여 상호작용 가능함을 자연스럽게 암시
+    let idleNudge = 0;
+    if (phase === "IDLE") {
+      const nudgeCycle = t % 4.2;
+      if (nudgeCycle < 0.68) {
+        const u = nudgeCycle / 0.68;
+        idleNudge = Math.sin(u * Math.PI * 2) * Math.sin(u * Math.PI) * 0.14;
+      }
+    }
     if (dialRef.current) {
-      dialRef.current.rotation.z = -dialAngleRef.current;
+      dialRef.current.rotation.z = -dialAngleRef.current + idleNudge;
+    }
+
+    // IDLE 상태에서 다이얼 테두리에서 은은한 금빛 파동 링이 천천히 퍼진다.
+    if (idleRingRef.current && idleRingMatRef.current) {
+      const showIdleHint = phase === "IDLE";
+      idleRingRef.current.visible = showIdleHint;
+      if (showIdleHint) {
+        const p = (t % 2.6) / 2.6;
+        const easeOut = 1 - (1 - p) * (1 - p);
+        const scale = 1 + easeOut * 0.52;
+        idleRingRef.current.scale.setScalar(scale);
+        // 남은 기회가 없으면 파동을 은은하게 낮춘다(다이얼을 누르면 코드 입력 창이 열린다).
+        idleRingMatRef.current.opacity = Math.sin(p * Math.PI) * (1 - p * 0.55) * (hasChances ? 0.52 : 0.22);
+      }
     }
 
     // 우사기 원통형 손: 줌인이 완료된 뒤 다이얼에 마우스를 올리거나 누르면 등장하며, 어깨는 오른쪽 아래에 고정되고 손끝만 손잡이를 따라 회전한다.
@@ -581,6 +607,11 @@ export default function GachaMachine() {
           if (!crankRef.current.dragging) crankRef.current.hover = false;
         }}
       >
+        {/* IDLE 상태 상호작용 힌트: 다이얼 테두리에서 퍼지는 은은한 금빛 파동 링 */}
+        <mesh ref={idleRingRef} position={[0, 0, 0.025]} raycast={() => null}>
+          <ringGeometry args={[0.255, 0.282, 40]} />
+          <meshBasicMaterial ref={idleRingMatRef} color="#ffe09c" transparent opacity={0} depthWrite={false} />
+        </mesh>
         {/* 모바일 손가락으로도 쉽게 잡을 수 있도록 다이얼 주변 넉넉한 투명 히트 영역 */}
         <mesh>
           <torusGeometry args={[0.24, 0.022, 12, 32]} />
