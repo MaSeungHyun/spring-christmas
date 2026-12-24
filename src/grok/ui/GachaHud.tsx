@@ -22,6 +22,7 @@ export default function GachaHud() {
 
   const musicOn = useMusicStore((state) => state.musicOn);
   const setMusicOn = useMusicStore((state) => state.setMusicOn);
+  const gameStarted = useMusicStore((state) => state.gameStarted);
 
   const soundEnabled = musicOn || sfxOn;
   const isNight = timeOfDay === "night";
@@ -34,6 +35,7 @@ export default function GachaHud() {
 
   const cranking = phase === "CRANKING";
   const controlsLocked = phase !== "IDLE";
+  const hudDisabled = !gameStarted;
 
   return (
     <div className="pointer-events-none absolute inset-0 flex flex-col justify-between p-safe">
@@ -43,14 +45,21 @@ export default function GachaHud() {
           type="button"
           aria-label={`쿠폰 보관함 열기 (보유 ${couponCount}개)`}
           onClick={() => openManager("collection")}
-          className="grok-pill pointer-events-auto flex items-center gap-2 rounded-full px-3.5 py-2 text-sm font-semibold text-text-primary outline-none transition-opacity hover:opacity-90 active:scale-95 focus-visible:ring-2 focus-visible:ring-brand-primary"
+          disabled={hudDisabled}
+          className={cn(
+            "grok-pill flex items-center gap-2 rounded-full px-3.5 py-2 text-sm font-semibold text-text-primary outline-none transition-opacity hover:opacity-90 active:scale-95 focus-visible:ring-2 focus-visible:ring-brand-primary",
+            hudDisabled ? "pointer-events-none opacity-0" : "pointer-events-auto",
+          )}
         >
           <GiftBoxIcon />
           <span className="tabular-nums">{couponCount}</span>
         </button>
 
         <div className="relative flex flex-col items-end gap-2">
-          <div className="grok-pill pointer-events-auto flex items-center gap-1 rounded-full p-1">
+          <div className={cn(
+            "grok-pill flex items-center gap-1 rounded-full p-1",
+            hudDisabled ? "pointer-events-none opacity-0" : "pointer-events-auto",
+          )}>
             <button
               type="button"
               aria-label={soundEnabled ? "소리 끄기" : "소리 켜기"}
@@ -74,7 +83,7 @@ export default function GachaHud() {
       </header>
 
       {/* 다이얼 돌리기(CRANKING) 중 안내 필 + 취소 */}
-      {cranking && (
+      {cranking && !hudDisabled && (
         <div className="pointer-events-none absolute inset-x-0 bottom-6 flex justify-center px-4">
           <div className="grok-pill pointer-events-auto flex items-center gap-3 rounded-full py-1.5 pl-4 pr-1.5 text-sm text-text-primary">
             <span className="whitespace-nowrap">손잡이를 세 바퀴 돌려주세요</span>
@@ -91,15 +100,15 @@ export default function GachaHud() {
 
       {/* 하단 좌측 원형 글래스 조이스틱 · 우측 모바일 엄지 최적화 원형 점프 버튼 */}
       <footer
-        aria-hidden={cranking}
+        aria-hidden={cranking || hudDisabled}
         className={cn(
           "flex w-full items-end justify-between gap-6 px-7 pb-8 transition-opacity duration-300 sm:px-9 sm:pb-9",
-          cranking && "pointer-events-none invisible opacity-0",
+          (cranking || hudDisabled) && "pointer-events-none invisible opacity-0",
         )}
       >
         <div className="flex flex-col items-start gap-2">
           {IS_TOUCH_DEVICE ? (
-            <GlassJoystick disabled={controlsLocked} />
+            <GlassJoystick disabled={controlsLocked || hudDisabled} />
           ) : (
             <p className="grok-pill rounded-full px-3.5 py-1.5 text-xs text-text-secondary">
               WASD 이동 · Space 점프 · 다이얼 클릭
@@ -111,7 +120,9 @@ export default function GachaHud() {
           <button
             type="button"
             aria-label="점프"
+            disabled={hudDisabled}
             onPointerDown={(event) => {
+              if (hudDisabled) return;
               event.stopPropagation();
               if (!player.airborne) playUsagiJumpSound();
               pressJump();
@@ -120,12 +131,16 @@ export default function GachaHud() {
             onPointerUp={(event) => event.stopPropagation()}
             onPointerCancel={(event) => event.stopPropagation()}
             onClick={(event) => {
+              if (hudDisabled) return;
               if (event.detail === 0) {
                 if (!player.airborne) playUsagiJumpSound();
                 pressJump();
               }
             }}
-            className="grok-btn-jump pointer-events-auto flex size-18 touch-none flex-col items-center justify-center gap-0.5 rounded-full text-xs font-semibold outline-none focus-visible:ring-2 focus-visible:ring-brand-primary sm:size-20 sm:text-sm"
+            className={cn(
+              "grok-btn-jump flex size-18 touch-none flex-col items-center justify-center gap-0.5 rounded-full text-xs font-semibold outline-none focus-visible:ring-2 focus-visible:ring-brand-primary sm:size-20 sm:text-sm",
+              hudDisabled ? "pointer-events-none" : "pointer-events-auto",
+            )}
           >
             <JumpHopIcon />
             <span>점프</span>
