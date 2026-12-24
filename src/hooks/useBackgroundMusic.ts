@@ -70,14 +70,16 @@ export function useBackgroundMusic() {
     };
     // 사용자 제스처 이벤트 리스너는 cleanup까지 유지한다.
     // { once: true }나 첫 성공 후 제거하면 탭 전환 후 복구가 안 된다.
-    UNLOCK_EVENTS.forEach((name) => window.addEventListener(name, handleGesture));
+    // iOS Safari에서 non-passive touchstart 리스너는 터치 이벤트를 지연시켜
+    // pointerdown이 제대로 발생하지 않을 수 있으므로 passive: true를 반드시 넣는다.
+    UNLOCK_EVENTS.forEach((name) => window.addEventListener(name, handleGesture, { passive: true }));
     audio.addEventListener("canplaythrough", tryPlay);
     document.addEventListener("visibilitychange", handleVisibility);
     window.addEventListener("pageshow", handlePageShow);
     window.addEventListener("focus", tryPlay);
     tryPlay();
     return () => {
-      UNLOCK_EVENTS.forEach((name) => window.removeEventListener(name, handleGesture));
+      UNLOCK_EVENTS.forEach((name) => window.removeEventListener(name, handleGesture, { passive: true } as EventListenerOptions));
       audio.removeEventListener("canplaythrough", tryPlay);
       document.removeEventListener("visibilitychange", handleVisibility);
       window.removeEventListener("pageshow", handlePageShow);
