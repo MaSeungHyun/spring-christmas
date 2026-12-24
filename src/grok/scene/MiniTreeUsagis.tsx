@@ -10,7 +10,6 @@ import {
   Float32BufferAttribute,
   Mesh,
   MeshPhysicalMaterial,
-  SkinnedMesh,
   MeshStandardMaterial,
   RepeatWrapping,
   SphereGeometry,
@@ -519,21 +518,6 @@ function wrapAngle(angle: number): number {
   return a;
 }
 
-/**
- * 정적 자세 스켈레톤: 처음 두 번의 skeleton.update()만 수행해 본 텍스처를 채우고,
- * 이후 호출(렌더러가 매 프레임·그림자 패스마다 호출)은 무시한다.
- */
-function freezeStaticSkeleton(mesh: SkinnedMesh): void {
-  const skeleton = mesh.skeleton;
-  const update = skeleton.update.bind(skeleton);
-  let remaining = 2;
-  skeleton.update = () => {
-    if (remaining <= 0) return;
-    remaining -= 1;
-    update();
-  };
-}
-
 function MiniTreeUsagi({ index, rootRef }: { index: number; rootRef: (group: Group | null) => void }) {
   const { scene } = useGLTF(riggedUsagiUrl);
   const model = useMemo(() => {
@@ -547,11 +531,6 @@ function MiniTreeUsagi({ index, rootRef }: { index: number; rootRef: (group: Gro
       if (object instanceof Bone && /ear/i.test(object.name)) {
         object.scale.setScalar(0.001);
       }
-    });
-    // 미니 우사기는 본 애니메이션 없이 휴지 자세 그대로이고, 아장아장 움직임은 부모 그룹에만 적용된다.
-    // 따라서 첫 렌더(귀 축소 반영) 이후에는 스켈레톤 행렬 재계산·본 텍스처 업로드를 건너뛰어도 모습이 같다.
-    cloned.traverse((object) => {
-      if (object instanceof SkinnedMesh) freezeStaticSkeleton(object);
     });
     cloned.scale.setScalar(USAGI_MODEL_SCALE);
     cloned.position.set(0, USAGI_FOOT_OFFSET_Y, 0);
