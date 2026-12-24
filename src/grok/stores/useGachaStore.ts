@@ -112,7 +112,7 @@ const initialData = loadPersistedData();
 
 export const useGachaStore = create<GachaState>((set, get) => ({
   phase: "IDLE",
-  timeOfDay: "night",
+  timeOfDay: "day",
   sfxOn: true,
   activeGift: null,
   customGifts: initialData.customGifts,

@@ -74,34 +74,31 @@ interface BgTreeSpec {
   scaleBoost: number;
 }
 
-// 컨셉 영상처럼 양옆 배경을 균형 있게 감싸며 중앙 하늘은 시원하게 비워 둔 배경 벚꽃나무 2그루
+// 뒤쪽 언덕 전체를 벚꽃 숲처럼 꽉 채우는 18그루 배경 벚꽃나무 (3열 깊이 배치, 작은 5꽃잎 다발을 빽빽하게 채움)
 const BACKGROUND_TREES: readonly BgTreeSpec[] = [
-  {
-    x: -3.75,
-    z: -3.15,
-    height: 3.15,
-    tiltX: 0.1,
-    tiltZ: -0.32,
-    canopyRadius: 2.05,
-    canopyHeight: 1.45,
-    count: IS_TOUCH_DEVICE ? 120 : 185,
-    lights: 16,
-    seedOffset: 4000,
-    scaleBoost: 1.55,
-  },
-  {
-    x: 3.65,
-    z: -2.95,
-    height: 2.75,
-    tiltX: 0.06,
-    tiltZ: 0.18,
-    canopyRadius: 1.75,
-    canopyHeight: 1.25,
-    count: IS_TOUCH_DEVICE ? 100 : 150,
-    lights: 10,
-    seedOffset: 7000,
-    scaleBoost: 1.42,
-  },
+  // 1열: 근경 좌·우 프레이밍
+  { x: -3.75, z: -3.15, height: 3.15, tiltX: 0.1, tiltZ: -0.26, canopyRadius: 2.0, canopyHeight: 1.93, count: IS_TOUCH_DEVICE ? 460 : 840, lights: 12, seedOffset: 4000, scaleBoost: 0.76 },
+  { x: 3.65, z: -2.95, height: 2.90, tiltX: 0.06, tiltZ: 0.18, canopyRadius: 1.85, canopyHeight: 1.80, count: IS_TOUCH_DEVICE ? 420 : 760, lights: 10, seedOffset: 7000, scaleBoost: 0.74 },
+  { x: -6.4, z: -3.9, height: 3.34, tiltX: 0.07, tiltZ: -0.16, canopyRadius: 2.15, canopyHeight: 2.01, count: IS_TOUCH_DEVICE ? 340 : 640, lights: 6, seedOffset: 10000, scaleBoost: 0.78 },
+  { x: 6.3, z: -3.8, height: 3.25, tiltX: 0.06, tiltZ: 0.16, canopyRadius: 2.1, canopyHeight: 1.99, count: IS_TOUCH_DEVICE ? 340 : 640, lights: 6, seedOffset: 13000, scaleBoost: 0.78 },
+
+  // 2열: 중경 벚꽃 숲띠
+  { x: -8.6, z: -6.0, height: 3.70, tiltX: 0.05, tiltZ: -0.12, canopyRadius: 2.45, canopyHeight: 2.24, count: IS_TOUCH_DEVICE ? 280 : 540, lights: 4, seedOffset: 16000, scaleBoost: 0.84 },
+  { x: -5.3, z: -5.9, height: 3.55, tiltX: 0.06, tiltZ: -0.1, canopyRadius: 2.3, canopyHeight: 2.12, count: IS_TOUCH_DEVICE ? 340 : 620, lights: 6, seedOffset: 19000, scaleBoost: 0.8 },
+  { x: -2.4, z: -6.1, height: 3.34, tiltX: 0.05, tiltZ: -0.07, canopyRadius: 2.15, canopyHeight: 2.01, count: IS_TOUCH_DEVICE ? 340 : 620, lights: 6, seedOffset: 22000, scaleBoost: 0.78 },
+  { x: 0.45, z: -6.8, height: 3.04, tiltX: 0.04, tiltZ: 0.04, canopyRadius: 2.1, canopyHeight: 1.90, count: IS_TOUCH_DEVICE ? 320 : 580, lights: 6, seedOffset: 25000, scaleBoost: 0.78 },
+  { x: 3.1, z: -5.95, height: 3.34, tiltX: 0.05, tiltZ: 0.09, canopyRadius: 2.18, canopyHeight: 2.01, count: IS_TOUCH_DEVICE ? 340 : 620, lights: 6, seedOffset: 28000, scaleBoost: 0.78 },
+  { x: 5.8, z: -5.85, height: 3.51, tiltX: 0.06, tiltZ: 0.12, canopyRadius: 2.28, canopyHeight: 2.11, count: IS_TOUCH_DEVICE ? 330 : 600, lights: 6, seedOffset: 31000, scaleBoost: 0.8 },
+  { x: 8.7, z: -5.9, height: 3.66, tiltX: 0.05, tiltZ: 0.14, canopyRadius: 2.4, canopyHeight: 2.20, count: IS_TOUCH_DEVICE ? 280 : 520, lights: 4, seedOffset: 34000, scaleBoost: 0.84 },
+
+  // 3열: 원경 깊은 숲 실루엣
+  { x: -10.5, z: -9.4, height: 4.10, tiltX: 0.03, tiltZ: -0.08, canopyRadius: 2.7, canopyHeight: 2.45, count: IS_TOUCH_DEVICE ? 220 : 440, lights: 2, seedOffset: 37000, scaleBoost: 0.9 },
+  { x: -6.9, z: -9.1, height: 3.90, tiltX: 0.04, tiltZ: -0.06, canopyRadius: 2.55, canopyHeight: 2.34, count: IS_TOUCH_DEVICE ? 250 : 480, lights: 3, seedOffset: 40000, scaleBoost: 0.88 },
+  { x: -3.5, z: -9.4, height: 3.75, tiltX: 0.03, tiltZ: -0.04, canopyRadius: 2.45, canopyHeight: 2.23, count: IS_TOUCH_DEVICE ? 250 : 480, lights: 3, seedOffset: 43000, scaleBoost: 0.86 },
+  { x: -0.4, z: -10.2, height: 3.66, tiltX: 0.03, tiltZ: 0.03, canopyRadius: 2.45, canopyHeight: 2.20, count: IS_TOUCH_DEVICE ? 240 : 460, lights: 3, seedOffset: 46000, scaleBoost: 0.86 },
+  { x: 2.8, z: -9.5, height: 3.75, tiltX: 0.04, tiltZ: 0.05, canopyRadius: 2.45, canopyHeight: 2.23, count: IS_TOUCH_DEVICE ? 250 : 480, lights: 3, seedOffset: 49000, scaleBoost: 0.86 },
+  { x: 6.4, z: -9.1, height: 3.90, tiltX: 0.04, tiltZ: 0.07, canopyRadius: 2.55, canopyHeight: 2.34, count: IS_TOUCH_DEVICE ? 250 : 480, lights: 3, seedOffset: 52000, scaleBoost: 0.88 },
+  { x: 10.2, z: -9.3, height: 4.04, tiltX: 0.03, tiltZ: 0.08, canopyRadius: 2.7, canopyHeight: 2.45, count: IS_TOUCH_DEVICE ? 220 : 440, lights: 2, seedOffset: 55000, scaleBoost: 0.9 },
 ];
 
 /**
@@ -212,33 +209,53 @@ export default function SakuraChristmasTree() {
       });
     }
 
-    // 2) 좌·우 배경 벚꽃나무 2그루 (중앙 하늘은 시원하게 비움!)
+    // 2) 배경 벚꽃나무 8그루: 5개 가지 꽃다발 로브에 작은 5꽃잎 벚꽃을 촘촘하게 채워 풍성한 수관을 만든다.
     const extraLights: LightPoint[] = [];
     BACKGROUND_TREES.forEach((bt) => {
       const baseY = getGroundHeight(bt.x, bt.z);
       const crownX = bt.x - Math.sin(bt.tiltZ) * bt.height * 0.85;
-      const crownY = baseY + bt.height * 0.96;
+      const crownY = baseY + bt.height * 0.85;
       const crownZ = bt.z + Math.sin(bt.tiltX) * bt.height * 0.85;
+
+      const lobes = [
+        // 꼭대기 둥글게 솟은 메인 돔
+        { ox: 0, oy: bt.canopyHeight * 0.56, oz: 0, rx: bt.canopyRadius * 0.64, ry: bt.canopyHeight * 0.52 },
+        // 상단 좌·우 봉긋한 어깨 로브
+        { ox: -bt.canopyRadius * 0.36, oy: bt.canopyHeight * 0.34, oz: bt.canopyRadius * 0.18, rx: bt.canopyRadius * 0.58, ry: bt.canopyHeight * 0.46 },
+        { ox: bt.canopyRadius * 0.38, oy: bt.canopyHeight * 0.36, oz: -bt.canopyRadius * 0.16, rx: bt.canopyRadius * 0.58, ry: bt.canopyHeight * 0.46 },
+        // 중단 풍성한 앞·뒤 볼륨
+        { ox: bt.canopyRadius * 0.16, oy: bt.canopyHeight * 0.14, oz: bt.canopyRadius * 0.44, rx: bt.canopyRadius * 0.58, ry: bt.canopyHeight * 0.44 },
+        { ox: -bt.canopyRadius * 0.2, oy: bt.canopyHeight * 0.18, oz: -bt.canopyRadius * 0.42, rx: bt.canopyRadius * 0.58, ry: bt.canopyHeight * 0.44 },
+        // 하단 양옆·앞뒤로 풍성하게 늘어지는 가지 스커트
+        { ox: -bt.canopyRadius * 0.48, oy: -bt.canopyHeight * 0.12, oz: bt.canopyRadius * 0.18, rx: bt.canopyRadius * 0.6, ry: bt.canopyHeight * 0.44 },
+        { ox: bt.canopyRadius * 0.48, oy: -bt.canopyHeight * 0.1, oz: -bt.canopyRadius * 0.14, rx: bt.canopyRadius * 0.6, ry: bt.canopyHeight * 0.44 },
+        { ox: -bt.canopyRadius * 0.16, oy: -bt.canopyHeight * 0.24, oz: bt.canopyRadius * 0.36, rx: bt.canopyRadius * 0.58, ry: bt.canopyHeight * 0.38 },
+        { ox: bt.canopyRadius * 0.2, oy: -bt.canopyHeight * 0.22, oz: -bt.canopyRadius * 0.34, rx: bt.canopyRadius * 0.58, ry: bt.canopyHeight * 0.38 },
+      ];
 
       for (let i = 0; i < bt.count; i += 1) {
         const s = bt.seedOffset + i * 11;
-        const theta = i * GOLDEN_ANGLE + (seeded(s) - 0.5) * 0.3;
-        const radNorm = Math.pow(seeded(s + 1), 0.58);
-        const rad = radNorm * bt.canopyRadius;
-        const hOff = (1 - radNorm * radNorm * 0.65) * bt.canopyHeight * (seeded(s + 2) * 0.95 - 0.22);
+        const lobe = lobes[i % lobes.length];
+        const theta = i * GOLDEN_ANGLE + (seeded(s) - 0.5) * 0.38;
+        const phi = Math.acos(1 - 2 * (0.14 + seeded(s + 1) * 0.82));
+        const shell = 0.22 + Math.pow(seeded(s + 2), 0.52) * 0.82;
 
-        const px = crownX + Math.cos(theta) * rad;
-        const py = crownY + hOff;
-        const pz = crownZ + Math.sin(theta) * rad;
+        const lx = Math.sin(phi) * Math.cos(theta) * lobe.rx * shell;
+        const ly = Math.cos(phi) * lobe.ry * shell;
+        const lz = Math.sin(phi) * Math.sin(theta) * lobe.rx * shell;
 
-        const dir = new Vector3(px - crownX, (py - crownY) * 0.9 + 0.35, pz - crownZ).normalize();
+        const px = crownX + lobe.ox + lx;
+        const py = crownY + lobe.oy + ly;
+        const pz = crownZ + lobe.oz + lz;
+
+        const dir = new Vector3(lx, ly + 0.24, lz).normalize();
         const colorRoll = seeded(s + 3);
         const color =
-          radNorm < 0.45 || hOff < 0.05
+          shell < 0.72 || ly < -lobe.ry * 0.25
             ? GACHA_COLORS.sakuraBlossoms[3]
-            : colorRoll > 0.65
+            : colorRoll > 0.64
               ? GACHA_COLORS.sakuraBlossoms[0]
-              : colorRoll > 0.25
+              : colorRoll > 0.24
                 ? GACHA_COLORS.sakuraBlossoms[1]
                 : GACHA_COLORS.sakuraBlossoms[2];
 
@@ -250,9 +267,9 @@ export default function SakuraChristmasTree() {
           ny: dir.y,
           nz: dir.z,
           spin: seeded(s + 4) * Math.PI * 2,
-          tiltX: (seeded(s + 5) - 0.5) * 0.5,
-          tiltY: (seeded(s + 6) - 0.5) * 0.5,
-          scale: bt.scaleBoost * (0.82 + seeded(s + 7) * 0.48),
+          tiltX: (seeded(s + 5) - 0.5) * 0.6,
+          tiltY: (seeded(s + 6) - 0.5) * 0.6,
+          scale: bt.scaleBoost * (0.78 + seeded(s + 7) * 0.46),
           color,
         });
       }
@@ -493,11 +510,11 @@ export default function SakuraChristmasTree() {
               <meshStandardMaterial color={GACHA_COLORS.trunk} map={barkTextures.colorMap} bumpMap={barkTextures.bumpMap} bumpScale={0.065} roughness={0.94} />
             </mesh>
             <mesh position={[-0.32, bt.height * 0.84, 0.18]} rotation={[0.28, 0, 0.54]} castShadow>
-              <cylinderGeometry args={[0.036, 0.085, 1.25, 8]} />
+              <cylinderGeometry args={[0.032, 0.075, bt.height * 0.42, 8]} />
               <meshStandardMaterial color={GACHA_COLORS.trunk} map={barkTextures.colorMap} bumpMap={barkTextures.bumpMap} bumpScale={0.065} roughness={0.94} />
             </mesh>
             <mesh position={[0.36, bt.height * 0.86, -0.16]} rotation={[-0.24, 0, -0.58]} castShadow>
-              <cylinderGeometry args={[0.034, 0.08, 1.2, 8]} />
+              <cylinderGeometry args={[0.03, 0.07, bt.height * 0.4, 8]} />
               <meshStandardMaterial color={GACHA_COLORS.trunk} map={barkTextures.colorMap} bumpMap={barkTextures.bumpMap} bumpScale={0.065} roughness={0.94} />
             </mesh>
           </group>

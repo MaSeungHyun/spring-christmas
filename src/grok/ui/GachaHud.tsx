@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import type { PointerEvent } from "react";
 import { useGachaStore } from "@/grok/stores/useGachaStore";
 import { IS_TOUCH_DEVICE } from "@/lib/device";
@@ -15,21 +15,16 @@ export default function GachaHud() {
   const timeOfDay = useGachaStore((state) => state.timeOfDay);
   const sfxOn = useGachaStore((state) => state.sfxOn);
   const nearMachine = useGachaStore((state) => state.nearMachine);
-  const customCount = useGachaStore((state) => state.customGifts.length);
-  const collectionCount = useGachaStore((state) => state.collection.length);
   const startTurn = useGachaStore((state) => state.startTurn);
   const startOpen = useGachaStore((state) => state.startOpen);
   const toggleTimeOfDay = useGachaStore((state) => state.toggleTimeOfDay);
   const toggleSfx = useGachaStore((state) => state.toggleSfx);
-  const openManager = useGachaStore((state) => state.openManager);
 
   const musicOn = useMusicStore((state) => state.musicOn);
   const setMusicOn = useMusicStore((state) => state.setMusicOn);
 
-  const [settingsOpen, setSettingsOpen] = useState(false);
   const soundEnabled = musicOn || sfxOn;
   const isNight = timeOfDay === "night";
-  const badgeCount = collectionCount + customCount;
 
   const handleToggleAllSound = () => {
     const next = !soundEnabled;
@@ -47,21 +42,8 @@ export default function GachaHud() {
 
   return (
     <div className="pointer-events-none absolute inset-0 flex flex-col justify-between p-safe">
-      {/* 상단 좌·우 미니멀 글래스 아이콘 필 */}
-      <header className="relative flex w-full items-start justify-between">
-        <button
-          type="button"
-          aria-label="선물 보관함 및 추가"
-          onClick={() => openManager(collectionCount > 0 ? "collection" : "add")}
-          className="grok-pill pointer-events-auto relative flex size-12 items-center justify-center rounded-full text-text-primary outline-none transition-transform active:scale-95 focus-visible:ring-2 focus-visible:ring-brand-primary"
-        >
-          <GiftIcon />
-          {badgeCount > 0 && (
-            <span className="grok-badge absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-xs font-semibold leading-none">
-              {badgeCount > 99 ? "99+" : badgeCount}
-            </span>
-          )}
-        </button>
+      {/* 상단 우측 미니멀 글래스 아이콘 필 */}
+      <header className="relative flex w-full items-start justify-end">
 
         <div className="relative flex flex-col items-end gap-2">
           <div className="grok-pill pointer-events-auto flex items-center gap-1 rounded-full p-1">
@@ -76,85 +58,14 @@ export default function GachaHud() {
             </button>
             <button
               type="button"
-              aria-label="설정 열기"
-              aria-expanded={settingsOpen}
-              onClick={() => setSettingsOpen((prev) => !prev)}
+              aria-label={isNight ? "황혼 조명으로 전환" : "밤 조명으로 전환"}
+              aria-pressed={isNight}
+              onClick={toggleTimeOfDay}
               className="flex size-10 items-center justify-center rounded-full text-text-primary outline-none transition-opacity hover:opacity-90 active:scale-95 focus-visible:ring-2 focus-visible:ring-brand-primary"
             >
-              <SettingsIcon />
+              {isNight ? <MoonIcon /> : <SunIcon />}
             </button>
           </div>
-
-          {settingsOpen && (
-            <div
-              role="menu"
-              aria-label="장면 설정"
-              className="grok-popover pointer-events-auto flex w-48 flex-col gap-1 rounded-2xl p-2 text-left text-sm text-text-primary"
-            >
-              <button
-                type="button"
-                role="menuitem"
-                onClick={toggleTimeOfDay}
-                className="flex w-full items-center justify-between rounded-xl px-3 py-2 outline-none transition-colors hover:bg-text-primary/10 focus-visible:ring-2 focus-visible:ring-brand-primary"
-              >
-                <span>조명</span>
-                <span className="text-xs font-medium text-brand-primary">
-                  {isNight ? "밤 · 이브" : "황혼 · 봄빛"}
-                </span>
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => setMusicOn(!musicOn)}
-                className="flex w-full items-center justify-between rounded-xl px-3 py-2 outline-none transition-colors hover:bg-text-primary/10 focus-visible:ring-2 focus-visible:ring-brand-primary"
-              >
-                <span>징글벨</span>
-                <span className="text-xs text-text-secondary">{musicOn ? "켜짐" : "꺼짐"}</span>
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                onClick={toggleSfx}
-                className="flex w-full items-center justify-between rounded-xl px-3 py-2 outline-none transition-colors hover:bg-text-primary/10 focus-visible:ring-2 focus-visible:ring-brand-primary"
-              >
-                <span>효과음</span>
-                <span className="text-xs text-text-secondary">{sfxOn ? "켜짐" : "꺼짐"}</span>
-              </button>
-              <div className="my-1 border-t border-line/60" />
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setSettingsOpen(false);
-                  openManager("add");
-                }}
-                className="flex w-full items-center justify-between rounded-xl px-3 py-2 outline-none transition-colors hover:bg-text-primary/10 focus-visible:ring-2 focus-visible:ring-brand-primary"
-              >
-                <span>선물 넣기</span>
-                <span className="text-xs text-text-secondary">{customCount}</span>
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setSettingsOpen(false);
-                  openManager("collection");
-                }}
-                className="flex w-full items-center justify-between rounded-xl px-3 py-2 outline-none transition-colors hover:bg-text-primary/10 focus-visible:ring-2 focus-visible:ring-brand-primary"
-              >
-                <span>보관함</span>
-                <span className="text-xs text-text-secondary">{collectionCount}</span>
-              </button>
-              <a
-                href="/"
-                role="menuitem"
-                className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-text-secondary outline-none transition-colors hover:bg-text-primary/10 hover:text-text-primary focus-visible:ring-2 focus-visible:ring-brand-primary"
-              >
-                <span>기본 장면으로</span>
-                <span className="text-xs">↗</span>
-              </a>
-            </div>
-          )}
         </div>
       </header>
 
@@ -265,17 +176,6 @@ function GlassJoystick() {
   );
 }
 
-function GiftIcon() {
-  return (
-    <svg className="size-6" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <rect x="4" y="10" width="16" height="10" rx="2" fill="#e5788e" stroke="#fff3e6" strokeWidth="1.4" />
-      <rect x="3" y="7" width="18" height="4" rx="1.2" fill="#f39ab0" stroke="#fff3e6" strokeWidth="1.4" />
-      <rect x="10.8" y="7" width="2.4" height="13" fill="#ffd98a" />
-      <path d="M12 7C10.5 4.2 7.2 4.2 7.4 6.2C7.6 7.4 10.2 7.2 12 7Z" stroke="#ffd98a" strokeWidth="1.6" strokeLinecap="round" />
-      <path d="M12 7C13.5 4.2 16.8 4.2 16.6 6.2C16.4 7.4 13.8 7.2 12 7Z" stroke="#ffd98a" strokeWidth="1.6" strokeLinecap="round" />
-    </svg>
-  );
-}
 
 function SpeakerOnIcon() {
   return (
@@ -297,11 +197,26 @@ function SpeakerOffIcon() {
   );
 }
 
-function SettingsIcon() {
+function SunIcon() {
   return (
-    <svg className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <circle cx="12" cy="12" r="3.2" />
-      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 .92-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" />
+    <svg className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="12" cy="12" r="4" />
+      <line x1="12" y1="2.5" x2="12" y2="5" />
+      <line x1="12" y1="19" x2="12" y2="21.5" />
+      <line x1="4.9" y1="4.9" x2="6.7" y2="6.7" />
+      <line x1="17.3" y1="17.3" x2="19.1" y2="19.1" />
+      <line x1="2.5" y1="12" x2="5" y2="12" />
+      <line x1="19" y1="12" x2="21.5" y2="12" />
+      <line x1="4.9" y1="19.1" x2="6.7" y2="17.3" />
+      <line x1="17.3" y1="6.7" x2="19.1" y2="4.9" />
+    </svg>
+  );
+}
+
+function MoonIcon() {
+  return (
+    <svg className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M20.5 14.5A8.5 8.5 0 1 1 9.5 3.5a6.8 6.8 0 0 0 11 11Z" />
     </svg>
   );
 }
