@@ -36,7 +36,7 @@ export default function GachaHud() {
   const controlsLocked = phase !== "IDLE";
 
   return (
-    <div className="pointer-events-none absolute inset-0 flex flex-col justify-between p-safe">
+    <div className="pointer-events-none absolute inset-0 z-20 flex flex-col justify-between p-safe">
       {/* 상단 좌측 선물상자 보관함(0/1) · 우측 사운드/낮밤 토글 */}
       <header className="relative flex w-full items-start justify-between gap-2">
         <button
